@@ -1,5 +1,6 @@
 package com.phonehub.controller;
 
+import com.phonehub.dto.BulkOrderStatusRequest;
 import com.phonehub.dto.OrderDto;
 import com.phonehub.dto.PageResponse;
 import com.phonehub.dto.UpdateOrderStatusRequest;
@@ -10,9 +11,11 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Map;
+
 @RestController
 @RequestMapping("/api/admin/orders")
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'STAFF')")
 public class AdminOrderController {
 
     private final OrderService orderService;
@@ -36,5 +39,12 @@ public class AdminOrderController {
             @Valid @RequestBody UpdateOrderStatusRequest request
     ) {
         return ResponseEntity.ok(orderService.updateOrderStatus(id, request.getStatus()));
+    }
+
+    @PostMapping("/bulk-status")
+    public ResponseEntity<Map<String, Object>> bulkUpdateStatus(
+            @Valid @RequestBody BulkOrderStatusRequest request
+    ) {
+        return ResponseEntity.ok(orderService.bulkUpdateOrderStatus(request));
     }
 }

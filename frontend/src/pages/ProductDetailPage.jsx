@@ -20,6 +20,7 @@ import {
   HardDrive,
   BadgePercent,
   Scale,
+  MessageCircle,
 } from 'lucide-react';
 import axiosClient from '../api/axiosClient';
 import { useCart } from '../context/CartContext';
@@ -530,6 +531,26 @@ export default function ProductDetailPage() {
                 Mua ngay
               </button>
             </div>
+
+            <button
+              type="button"
+              onClick={() =>
+                window.dispatchEvent(
+                  new CustomEvent('phonehub:open-chat-with-product', {
+                    detail: {
+                      product,
+                      color: selectedColor,
+                      storage: selectedStorage,
+                      price: displayPrice,
+                    },
+                  })
+                )
+              }
+              className="mt-3 w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-slate-50 hover:bg-blue-50 border border-slate-200 hover:border-blue-200 text-slate-700 hover:text-[#2563EB] text-xs font-bold transition-colors"
+            >
+              <MessageCircle className="w-4 h-4" />
+              Gửi thông tin sản phẩm này vào Chat để được tư vấn ngay
+            </button>
 
             {/* Service perks */}
             <div className="mt-6 grid grid-cols-1 sm:grid-cols-3 gap-3 pt-5 border-t border-slate-100">

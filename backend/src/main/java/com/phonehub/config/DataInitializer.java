@@ -44,12 +44,26 @@ public class DataInitializer implements CommandLineRunner {
     @Override
     public void run(String... args) {
         User admin = seedUser(
-                "Quản trị viên PhoneHub",
+                "Super Admin PhoneHub",
                 "admin@phonehub.vn",
                 "Admin@123",
                 "0901000999",
                 "Tầng 12, Tòa nhà TechTower, Quận 1, TP. Hồ Chí Minh",
-                Role.ROLE_ADMIN
+                Role.ROLE_SUPER_ADMIN
+        );
+        // Upgrade legacy ROLE_ADMIN seed account to ROLE_SUPER_ADMIN
+        if (admin.getRole() == Role.ROLE_ADMIN) {
+            admin.setRole(Role.ROLE_SUPER_ADMIN);
+            userRepository.save(admin);
+        }
+
+        User staff = seedUser(
+                "Lê Thu Hà (Staff)",
+                "staff@phonehub.vn",
+                "Staff@123",
+                "0902000888",
+                "128 Nguyễn Huệ, Quận 1, TP. Hồ Chí Minh",
+                Role.ROLE_STAFF
         );
 
         User customer = seedUser(
@@ -310,7 +324,7 @@ public class DataInitializer implements CommandLineRunner {
             imageSeedService.finalizeLegacyMigration();
         }
 
-        log.info("PhoneHub seed ready. Admin: {} | User: {}", admin.getEmail(), customer.getEmail());
+        log.info("PhoneHub seed ready. SuperAdmin: {} | Staff: {} | User: {}", admin.getEmail(), staff.getEmail(), customer.getEmail());
     }
 
     private User seedUser(String fullName, String email, String rawPassword, String phone, String address, Role role) {

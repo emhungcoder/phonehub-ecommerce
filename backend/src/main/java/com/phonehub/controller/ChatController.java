@@ -3,6 +3,7 @@ package com.phonehub.controller;
 import com.phonehub.dto.ChatMessageDto;
 import com.phonehub.dto.ChatRoomSummaryDto;
 import com.phonehub.dto.ChatSendRequest;
+import com.phonehub.dto.CustomerChatContextDto;
 import com.phonehub.service.ChatService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.messaging.handler.annotation.MessageMapping;
@@ -26,7 +27,6 @@ public class ChatController {
     /** WebSocket STOMP endpoint: client sends to /app/chat.send */
     @MessageMapping("/chat.send")
     public void handleStompMessage(@Payload ChatSendRequest request) {
-        // Only authenticated user rooms (user-{id}) are permitted
         if (request.getRoomId() == null || !request.getRoomId().startsWith("user-")) {
             return;
         }
@@ -73,13 +73,19 @@ public class ChatController {
     }
 
     @GetMapping("/api/admin/chats/rooms")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'STAFF')")
     public ResponseEntity<List<ChatRoomSummaryDto>> getAdminRooms() {
         return ResponseEntity.ok(chatService.getAdminRooms());
     }
 
+    @GetMapping("/api/admin/chats/rooms/{roomId}/context")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'STAFF')")
+    public ResponseEntity<CustomerChatContextDto> getCustomerContext(@PathVariable String roomId) {
+        return ResponseEntity.ok(chatService.getCustomerContext(roomId));
+    }
+
     @PatchMapping("/api/admin/chats/rooms/{roomId}/read")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'STAFF')")
     public ResponseEntity<Map<String, String>> markAsRead(@PathVariable String roomId) {
         chatService.markRoomAsRead(roomId);
         return ResponseEntity.ok(Map.of("message", "Đã đánh dấu đã đọc"));

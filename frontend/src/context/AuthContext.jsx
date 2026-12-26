@@ -78,7 +78,10 @@ export function AuthProvider({ children }) {
   };
 
   const isAuthenticated = Boolean(token && user);
-  const isAdmin = user?.role === 'ROLE_ADMIN';
+  const isSuperAdmin = user?.role === 'ROLE_SUPER_ADMIN' || user?.role === 'ROLE_ADMIN';
+  const isStaff = user?.role === 'ROLE_STAFF';
+  const isAdmin = isSuperAdmin || isStaff;
+  const roleLabel = isSuperAdmin ? 'Super Admin' : isStaff ? 'Nhân viên (Staff)' : 'Khách hàng';
 
   return (
     <AuthContext.Provider
@@ -88,6 +91,9 @@ export function AuthProvider({ children }) {
         loading,
         isAuthenticated,
         isAdmin,
+        isSuperAdmin,
+        isStaff,
+        roleLabel,
         login,
         register,
         logout,

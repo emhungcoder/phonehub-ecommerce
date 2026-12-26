@@ -1,5 +1,6 @@
 package com.phonehub.controller;
 
+import com.phonehub.dto.BulkProductActionRequest;
 import com.phonehub.dto.PageResponse;
 import com.phonehub.dto.ProductDto;
 import com.phonehub.dto.ProductRequest;
@@ -14,7 +15,7 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/admin/products")
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
 public class AdminProductController {
 
     private final ProductService productService;
@@ -54,5 +55,10 @@ public class AdminProductController {
     public ResponseEntity<Map<String, String>> deleteProduct(@PathVariable Long id) {
         productService.deleteProduct(id);
         return ResponseEntity.ok(Map.of("message", "Xóa sản phẩm thành công"));
+    }
+
+    @PostMapping("/bulk")
+    public ResponseEntity<Map<String, Object>> bulkAction(@Valid @RequestBody BulkProductActionRequest request) {
+        return ResponseEntity.ok(productService.bulkAction(request));
     }
 }

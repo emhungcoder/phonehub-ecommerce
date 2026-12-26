@@ -31,7 +31,7 @@ public class WarrantyController {
     }
 
     @GetMapping("/api/admin/warranties")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'STAFF')")
     public ResponseEntity<List<WarrantyDto>> getAllWarranties() {
         return ResponseEntity.ok(warrantyService.getAllWarranties());
     }

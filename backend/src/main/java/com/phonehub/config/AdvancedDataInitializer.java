@@ -35,6 +35,8 @@ public class AdvancedDataInitializer implements CommandLineRunner {
     private final PriceHistoryRepository priceHistoryRepository;
     private final OrderRepository orderRepository;
     private final UserRepository userRepository;
+    private final CannedResponseRepository cannedResponseRepository;
+    private final ActivityLogRepository activityLogRepository;
     private final WarrantyService warrantyService;
     private final ImageSeedService imageSeedService;
     private final JdbcTemplate jdbcTemplate;
@@ -48,6 +50,8 @@ public class AdvancedDataInitializer implements CommandLineRunner {
             PriceHistoryRepository priceHistoryRepository,
             OrderRepository orderRepository,
             UserRepository userRepository,
+            CannedResponseRepository cannedResponseRepository,
+            ActivityLogRepository activityLogRepository,
             WarrantyService warrantyService,
             ImageSeedService imageSeedService,
             JdbcTemplate jdbcTemplate
@@ -60,6 +64,8 @@ public class AdvancedDataInitializer implements CommandLineRunner {
         this.priceHistoryRepository = priceHistoryRepository;
         this.orderRepository = orderRepository;
         this.userRepository = userRepository;
+        this.cannedResponseRepository = cannedResponseRepository;
+        this.activityLogRepository = activityLogRepository;
         this.warrantyService = warrantyService;
         this.imageSeedService = imageSeedService;
         this.jdbcTemplate = jdbcTemplate;
@@ -73,6 +79,8 @@ public class AdvancedDataInitializer implements CommandLineRunner {
         seedAccessories();
         seedVouchers();
         seedPriceHistories();
+        seedCannedResponses();
+        seedInitialActivityLogs();
         backfillCompletedOrdersAndLoyalty();
     }
 
@@ -308,6 +316,63 @@ public class AdvancedDataInitializer implements CommandLineRunner {
         if (seededCount > 0) {
             log.info("Seeded 30-day price history charts for {} products.", seededCount);
         }
+    }
+
+    private void seedCannedResponses() {
+        if (cannedResponseRepository.count() > 0) return;
+
+        List<CannedResponse> defaults = List.of(
+                buildCanned("Chào khách hàng", "/chao", "Chào hỏi",
+                        "Xin chào anh/chị! Em là nhân viên tư vấn PhoneHub. Anh/chị đang quan tâm dòng máy hay phụ kiện nào để em kiểm tra giá tốt nhất và tồn kho ngay ạ?", 1),
+                buildCanned("Kiểm tra tồn kho & màu", "/tonkho", "Tồn kho",
+                        "Sản phẩm anh/chị quan tâm hiện đang còn sẵn hàng mới 100% nguyên seal tại showroom Quận 1 và Hoàn Kiếm. Anh/chị muốn đặt giao nhanh 2h hay giữ hàng 24h tại chi nhánh ạ?", 2),
+                buildCanned("Chính sách trả góp 0%", "/tragop", "Thanh toán",
+                        "PhoneHub hỗ trợ trả góp 0% lãi suất qua thẻ tín dụng kỳ hạn 3 - 6 - 12 tháng, duyệt hồ sơ nhanh trong 5 phút và không thu phí ẩn ạ.", 3),
+                buildCanned("Bảo hành điện tử IMEI", "/baohanh", "Bảo hành",
+                        "Tất cả máy bán ra đều kích hoạt bảo hành điện tử chính hãng 12 tháng theo IMEI và hỗ trợ 1 đổi 1 trong 30 ngày đầu nếu có lỗi nhà sản xuất ạ.", 4),
+                buildCanned("Gợi ý combo phụ kiện -15%", "/phukien", "Phụ kiện",
+                        "Khi mua kèm ốp lưng, kính cường lực hoặc củ sạc nhanh GaN (Anker/Baseus/Ugreen), anh/chị sẽ được giảm thêm 15% trực tiếp trên đơn hàng ạ.", 5),
+                buildCanned("Xác nhận giao nhanh", "/giaohang", "Vận chuyển",
+                        "Đơn hàng của anh/chị đã được xác nhận và đang bàn giao đơn vị vận chuyển. Nội thành giao nhanh 2-4h, ngoại thành 1-3 ngày và được kiểm tra hàng trước khi thanh toán ạ.", 6)
+        );
+        cannedResponseRepository.saveAll(defaults);
+        log.info("Seeded {} canned responses for Admin/Staff chat.", defaults.size());
+    }
+
+    private CannedResponse buildCanned(String title, String shortcut, String category, String content, int sortOrder) {
+        CannedResponse c = new CannedResponse();
+        c.setTitle(title);
+        c.setShortcut(shortcut);
+        c.setCategory(category);
+        c.setContent(content);
+        c.setSortOrder(sortOrder);
+        c.setActive(true);
+        return c;
+    }
+
+    private void seedInitialActivityLogs() {
+        if (activityLogRepository.count() > 0) return;
+        AdminActivityLog log1 = new AdminActivityLog();
+        log1.setActorEmail("admin@phonehub.vn");
+        log1.setActorName("Super Admin PhoneHub");
+        log1.setActorRole("ROLE_SUPER_ADMIN");
+        log1.setAction("SYSTEM_INIT");
+        log1.setTargetType("PRODUCT");
+        log1.setTargetId("ALL");
+        log1.setSummary("Khởi tạo danh mục Điện thoại & Phụ kiện chuẩn hóa");
+        log1.setDetails("Đồng bộ sản phẩm flagship, phụ kiện chính hãng và tồn kho 4 chi nhánh.");
+
+        AdminActivityLog log2 = new AdminActivityLog();
+        log2.setActorEmail("staff@phonehub.vn");
+        log2.setActorName("Lê Thu Hà (Staff)");
+        log2.setActorRole("ROLE_STAFF");
+        log2.setAction("UPDATE_ORDER_STATUS");
+        log2.setTargetType("ORDER");
+        log2.setTargetId("PH-20261224-5109");
+        log2.setSummary("Chuyển trạng thái đơn PH-20261224-5109 sang Đang giao hàng");
+        log2.setDetails("Đã bàn giao đối tác vận chuyển nội thành TP.HCM.");
+
+        activityLogRepository.saveAll(List.of(log1, log2));
     }
 
     private void backfillCompletedOrdersAndLoyalty() {

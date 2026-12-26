@@ -3,15 +3,17 @@ package com.phonehub.service;
 import com.phonehub.dto.ChatMessageDto;
 import com.phonehub.dto.ChatRoomSummaryDto;
 import com.phonehub.dto.ChatSendRequest;
-import com.phonehub.entity.ChatMessage;
-import com.phonehub.entity.Role;
-import com.phonehub.entity.User;
+import com.phonehub.dto.CustomerChatContextDto;
+import com.phonehub.entity.*;
 import com.phonehub.exception.BadRequestException;
-import com.phonehub.repository.ChatMessageRepository;
+import com.phonehub.exception.ResourceNotFoundException;
+import com.phonehub.repository.*;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.Comparator;
 import java.util.List;
 
@@ -21,20 +23,41 @@ public class ChatService {
     private final ChatMessageRepository chatMessageRepository;
     private final SimpMessagingTemplate messagingTemplate;
     private final UserService userService;
+    private final UserRepository userRepository;
+    private final OrderRepository orderRepository;
+    private final StockReservationRepository reservationRepository;
+    private final DeviceWarrantyRepository warrantyRepository;
 
     public ChatService(
             ChatMessageRepository chatMessageRepository,
             SimpMessagingTemplate messagingTemplate,
             UserService userService
     ) {
+        this(chatMessageRepository, messagingTemplate, userService, null, null, null, null);
+    }
+
+    @Autowired
+    public ChatService(
+            ChatMessageRepository chatMessageRepository,
+            SimpMessagingTemplate messagingTemplate,
+            UserService userService,
+            UserRepository userRepository,
+            OrderRepository orderRepository,
+            StockReservationRepository reservationRepository,
+            DeviceWarrantyRepository warrantyRepository
+    ) {
         this.chatMessageRepository = chatMessageRepository;
         this.messagingTemplate = messagingTemplate;
         this.userService = userService;
+        this.userRepository = userRepository;
+        this.orderRepository = orderRepository;
+        this.reservationRepository = reservationRepository;
+        this.warrantyRepository = warrantyRepository;
     }
 
     public void assertCanAccessRoom(String userEmail, String roomId) {
         User user = userService.getEntityByEmail(userEmail);
-        if (user.getRole() == Role.ROLE_ADMIN) {
+        if (user.getRole().isAdminPortal()) {
             return;
         }
         String ownRoom = "user-" + user.getId();
@@ -120,6 +143,81 @@ public class ChatService {
                 })
                 .sorted(Comparator.comparing(ChatRoomSummaryDto::lastMessageAt, Comparator.nullsLast(Comparator.reverseOrder())))
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public CustomerChatContextDto getCustomerContext(String roomId) {
+        if (roomId == null || !roomId.startsWith("user-") || userRepository == null) {
+            throw new ResourceNotFoundException("Không tìm thấy ngữ cảnh khách hàng cho phòng " + roomId);
+        }
+        Long userId;
+        try {
+            userId = Long.parseLong(roomId.substring("user-".length()));
+        } catch (NumberFormatException ex) {
+            throw new BadRequestException("Mã phòng chat không hợp lệ: " + roomId);
+        }
+
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy khách hàng #" + userId));
+
+        List<Order> orders = orderRepository != null
+                ? orderRepository.findByUserIdOrderByCreatedAtDesc(userId)
+                : List.of();
+        int completedCount = (int) orders.stream().filter(o -> o.getStatus() == OrderStatus.COMPLETED).count();
+        BigDecimal computedSpent = orders.stream()
+                .filter(o -> o.getStatus() != OrderStatus.CANCELLED)
+                .map(Order::getTotalAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal totalSpent = user.getTotalSpent() != null && user.getTotalSpent().compareTo(computedSpent) > 0
+                ? user.getTotalSpent() : computedSpent;
+
+        int activeReservations = reservationRepository != null
+                ? (int) reservationRepository.findByUserIdOrderByCreatedAtDesc(userId).stream()
+                .filter(r -> r.getStatus() == StockReservation.ReservationStatus.ACTIVE).count()
+                : 0;
+        int activeWarranties = warrantyRepository != null
+                ? (int) warrantyRepository.findByUserIdOrderByActivatedAtDesc(userId).stream()
+                .filter(w -> w.getStatus() == DeviceWarranty.WarrantyStatus.ACTIVE).count()
+                : 0;
+
+        List<CustomerChatContextDto.RecentOrderSummary> recentOrders = orders.stream()
+                .limit(5)
+                .map(o -> {
+                    int itemCount = o.getItems() != null ? o.getItems().stream().mapToInt(OrderItem::getQuantity).sum() : 0;
+                    String primaryItem = (o.getItems() != null && !o.getItems().isEmpty())
+                            ? o.getItems().get(0).getProductName()
+                            : "Đơn hàng PhoneHub";
+                    return new CustomerChatContextDto.RecentOrderSummary(
+                            o.getId(),
+                            o.getOrderCode(),
+                            o.getStatus().name(),
+                            o.getTotalAmount(),
+                            itemCount,
+                            primaryItem,
+                            o.getCreatedAt()
+                    );
+                })
+                .toList();
+
+        MembershipTier tier = user.getMembershipTier() != null ? user.getMembershipTier() : MembershipTier.SILVER;
+        return new CustomerChatContextDto(
+                roomId,
+                user.getId(),
+                user.getFullName(),
+                user.getEmail(),
+                user.getPhone(),
+                user.getAddress(),
+                tier.name(),
+                tier.getDisplayName(),
+                user.getLoyaltyPoints() != null ? user.getLoyaltyPoints() : 0,
+                totalSpent,
+                orders.size(),
+                completedCount,
+                activeReservations,
+                activeWarranties,
+                user.getCreatedAt(),
+                recentOrders
+        );
     }
 
     @Transactional

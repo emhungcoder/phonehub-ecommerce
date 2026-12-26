@@ -29,7 +29,7 @@ import ProductImage from './ProductImage';
 import { formatVND } from '../utils/format';
 
 export default function Header() {
-  const { user, isAuthenticated, isAdmin, logout } = useAuth();
+  const { user, isAuthenticated, isAdmin, roleLabel, logout } = useAuth();
   const { cartCount } = useCart();
   const { compareCount, compareUrl } = useCompare();
   const toast = useToast();
@@ -313,7 +313,7 @@ export default function Header() {
                   <div className="hidden lg:block text-left max-w-[120px]">
                     <p className="text-xs font-bold text-slate-800 truncate">{user?.fullName}</p>
                     <p className="text-[10px] font-medium text-slate-500">
-                      {isAdmin ? 'Quản trị viên' : `Hạng ${user?.membershipTierName || 'Bạc'}`}
+                      {isAdmin ? roleLabel : `Hạng ${user?.membershipTierName || 'Bạc'}`}
                     </p>
                   </div>
                   <ChevronDown

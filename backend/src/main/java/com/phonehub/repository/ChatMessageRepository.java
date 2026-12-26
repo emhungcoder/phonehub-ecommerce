@@ -21,6 +21,8 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
 
     long countByRoomIdAndSenderRoleAndReadByCustomerFalse(String roomId, String senderRole);
 
+    long countBySenderRoleAndReadByAdminFalse(String senderRole);
+
     @Modifying
     @Query("UPDATE ChatMessage c SET c.readByAdmin = true WHERE c.roomId = :roomId AND c.readByAdmin = false")
     void markRoomAsReadByAdmin(@Param("roomId") String roomId);

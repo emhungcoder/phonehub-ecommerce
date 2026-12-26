@@ -56,13 +56,13 @@ public class ClickCollectController {
     }
 
     @GetMapping("/api/admin/reservations")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'STAFF')")
     public ResponseEntity<List<ReservationDto>> getAllReservations() {
         return ResponseEntity.ok(clickCollectService.getAllReservations());
     }
 
     @PatchMapping("/api/admin/reservations/{id}/complete")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'STAFF')")
     public ResponseEntity<ReservationDto> completeReservation(@PathVariable Long id) {
         return ResponseEntity.ok(clickCollectService.completeReservation(id));
     }

@@ -24,7 +24,8 @@ export default function LoginPage() {
     try {
       const data = await login(email, password);
       toast.success(`Chào mừng ${data.user.fullName} quay trở lại!`);
-      if (data.user.role === 'ROLE_ADMIN' && from === '/') {
+      const isPortalUser = ['ROLE_SUPER_ADMIN', 'ROLE_ADMIN', 'ROLE_STAFF'].includes(data.user.role);
+      if (isPortalUser && from === '/') {
         navigate('/admin', { replace: true });
       } else {
         navigate(from, { replace: true });
@@ -108,22 +109,30 @@ export default function LoginPage() {
           <p className="text-xs font-bold text-slate-400 uppercase tracking-wider text-center">
             Tài khoản trải nghiệm nhanh
           </p>
-          <div className="grid grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-3 gap-2">
             <button
               type="button"
               onClick={() => fillDemo('user@phonehub.vn', 'User@123')}
-              className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-slate-50 hover:bg-blue-50 border border-slate-200 hover:border-blue-200 text-xs font-bold text-slate-700 hover:text-[#2563EB] transition-colors"
+              className="flex flex-col items-center justify-center gap-1 py-2.5 px-2 rounded-xl bg-slate-50 hover:bg-blue-50 border border-slate-200 hover:border-blue-200 text-xs font-bold text-slate-700 hover:text-[#2563EB] transition-colors"
             >
               <UserCheck className="w-3.5 h-3.5" />
               Khách hàng
             </button>
             <button
               type="button"
-              onClick={() => fillDemo('admin@phonehub.vn', 'Admin@123')}
-              className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-slate-50 hover:bg-orange-50 border border-slate-200 hover:border-orange-200 text-xs font-bold text-slate-700 hover:text-[#F97316] transition-colors"
+              onClick={() => fillDemo('staff@phonehub.vn', 'Staff@123')}
+              className="flex flex-col items-center justify-center gap-1 py-2.5 px-2 rounded-xl bg-slate-50 hover:bg-amber-50 border border-slate-200 hover:border-amber-200 text-xs font-bold text-slate-700 hover:text-amber-700 transition-colors"
             >
               <Shield className="w-3.5 h-3.5" />
-              Quản trị Admin
+              Staff
+            </button>
+            <button
+              type="button"
+              onClick={() => fillDemo('admin@phonehub.vn', 'Admin@123')}
+              className="flex flex-col items-center justify-center gap-1 py-2.5 px-2 rounded-xl bg-slate-50 hover:bg-slate-900 border border-slate-200 hover:border-slate-900 text-xs font-bold text-slate-700 hover:text-white transition-colors"
+            >
+              <Shield className="w-3.5 h-3.5" />
+              Super Admin
             </button>
           </div>
         </div>

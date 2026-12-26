@@ -5,6 +5,7 @@ import com.phonehub.entity.*;
 import com.phonehub.exception.BadRequestException;
 import com.phonehub.exception.ResourceNotFoundException;
 import com.phonehub.repository.*;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -15,7 +16,9 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 
 @Service
@@ -36,6 +39,7 @@ public class OrderService {
     private final AccessoryService accessoryService;
     private final WarrantyService warrantyService;
     private final InvoicePdfService invoicePdfService;
+    private final ActivityLogService activityLogService;
     private final Random random = new Random();
 
     public OrderService(
@@ -50,6 +54,24 @@ public class OrderService {
             WarrantyService warrantyService,
             InvoicePdfService invoicePdfService
     ) {
+        this(orderRepository, productRepository, accessoryRepository, voucherRepository,
+                userRepository, userService, voucherService, accessoryService, warrantyService, invoicePdfService, null);
+    }
+
+    @Autowired
+    public OrderService(
+            OrderRepository orderRepository,
+            ProductRepository productRepository,
+            AccessoryRepository accessoryRepository,
+            VoucherRepository voucherRepository,
+            UserRepository userRepository,
+            UserService userService,
+            VoucherService voucherService,
+            AccessoryService accessoryService,
+            WarrantyService warrantyService,
+            InvoicePdfService invoicePdfService,
+            ActivityLogService activityLogService
+    ) {
         this.orderRepository = orderRepository;
         this.productRepository = productRepository;
         this.accessoryRepository = accessoryRepository;
@@ -60,6 +82,7 @@ public class OrderService {
         this.accessoryService = accessoryService;
         this.warrantyService = warrantyService;
         this.invoicePdfService = invoicePdfService;
+        this.activityLogService = activityLogService;
     }
 
     @Transactional
@@ -324,7 +347,48 @@ public class OrderService {
         }
 
         order.setStatus(newStatus);
-        return toDto(orderRepository.save(order));
+        Order saved = orderRepository.save(order);
+        if (activityLogService != null) {
+            activityLogService.logCurrent(
+                    "UPDATE_ORDER_STATUS",
+                    "ORDER",
+                    saved.getOrderCode(),
+                    "Đổi trạng thái đơn " + saved.getOrderCode() + ": " + oldStatus + " -> " + newStatus,
+                    "Khách hàng: " + saved.getShippingName() + " | Tổng tiền: " + saved.getTotalAmount()
+            );
+        }
+        return toDto(saved);
+    }
+
+    @Transactional
+    public Map<String, Object> bulkUpdateOrderStatus(BulkOrderStatusRequest req) {
+        int updated = 0;
+        int skipped = 0;
+        List<String> updatedCodes = new ArrayList<>();
+        for (Long id : req.getOrderIds()) {
+            Order order = orderRepository.findById(id).orElse(null);
+            if (order == null || order.getStatus() == OrderStatus.CANCELLED || order.getStatus() == req.getStatus()) {
+                skipped++;
+                continue;
+            }
+            updateOrderStatus(id, req.getStatus());
+            updated++;
+            updatedCodes.add(order.getOrderCode());
+        }
+        if (activityLogService != null && updated > 0) {
+            activityLogService.logCurrent(
+                    "BULK_ORDER_STATUS",
+                    "ORDER",
+                    "BULK(" + updated + ")",
+                    "Cập nhật hàng loạt " + updated + " đơn hàng sang " + req.getStatus(),
+                    "Mã đơn: " + String.join(", ", updatedCodes)
+            );
+        }
+        return Map.of(
+                "updatedCount", updated,
+                "skippedCount", skipped,
+                "message", "Đã cập nhật " + updated + " đơn hàng" + (skipped > 0 ? " (bỏ qua " + skipped + " đơn không hợp lệ)" : "")
+        );
     }
 
     /**
@@ -371,7 +435,7 @@ public class OrderService {
         Order order = orderRepository.findById(orderId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đơn hàng"));
 
-        if (!order.getUser().getId().equals(user.getId()) && user.getRole() != Role.ROLE_ADMIN) {
+        if (!order.getUser().getId().equals(user.getId()) && !user.getRole().isAdminPortal()) {
             throw new BadRequestException("Bạn không có quyền truy cập đơn hàng này");
         }
         return order;

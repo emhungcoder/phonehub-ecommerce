@@ -2,12 +2,23 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Client } from '@stomp/stompjs';
 import SockJS from 'sockjs-client';
-import { MessageCircle, X, Send, Smartphone, Wifi, WifiOff, Lock, LogIn } from 'lucide-react';
+import {
+  MessageCircle,
+  X,
+  Send,
+  Smartphone,
+  Wifi,
+  WifiOff,
+  Lock,
+  LogIn,
+  PackagePlus,
+  Search,
+} from 'lucide-react';
 import axiosClient from '../api/axiosClient';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import ProductImage from './ProductImage';
-import { BACKEND_ORIGIN, formatVND } from '../utils/format';
+import { BACKEND_ORIGIN, CATEGORY_MAP, formatVND } from '../utils/format';
 import { playMessagePing } from '../utils/sound';
 
 export default function FloatingChatWidget() {
@@ -21,6 +32,12 @@ export default function FloatingChatWidget() {
   const [input, setInput] = useState('');
   const [connected, setConnected] = useState(false);
   const [viewingProduct, setViewingProduct] = useState(null);
+
+  // Storefront Product Picker inside Chat
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerQuery, setPickerQuery] = useState('');
+  const [pickerResults, setPickerResults] = useState([]);
+  const [pickerLoading, setPickerLoading] = useState(false);
 
   const clientRef = useRef(null);
   const openRef = useRef(false);
@@ -59,7 +76,6 @@ export default function FloatingChatWidget() {
     }
   }, [open, roomId, markAsReadOnServer]);
 
-  // Reset chat state when logging out or switching user
   useEffect(() => {
     if (!roomId) {
       setMessages([]);
@@ -90,6 +106,33 @@ export default function FloatingChatWidget() {
     };
   }, [location.pathname]);
 
+  // Search products when customer opens the inline Product Picker
+  useEffect(() => {
+    if (!pickerOpen) return;
+    let active = true;
+    const timer = setTimeout(async () => {
+      setPickerLoading(true);
+      try {
+        const res = await axiosClient.get('/products', {
+          params: {
+            keyword: pickerQuery.trim() || undefined,
+            sortBy: 'popular',
+            size: 12,
+          },
+        });
+        if (active) setPickerResults(res.data?.content || []);
+      } catch {
+        if (active) setPickerResults([]);
+      } finally {
+        if (active) setPickerLoading(false);
+      }
+    }, 180);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [pickerOpen, pickerQuery]);
+
   // Connect WebSocket + load persisted unread count for authenticated customer
   useEffect(() => {
     if (!roomId || isAdmin) return;
@@ -112,7 +155,7 @@ export default function FloatingChatWidget() {
           setUnreadCount(unread);
           prevUnreadRef.current = unread;
           if (unread > 0) {
-            toastRef.current.info(`Bạn có ${unread} tin nhắn mới chưa đọc từ PhoneHub Admin`);
+            toastRef.current.info(`Bạn có ${unread} tin nhắn mới chưa đọc từ PhoneHub`);
           }
         }
       } catch {
@@ -149,11 +192,11 @@ export default function FloatingChatWidget() {
                   msg.content && msg.content.length > 55
                     ? `${msg.content.slice(0, 55)}...`
                     : msg.content || 'Bạn có tin nhắn mới';
-                toastRef.current.info(`Phản hồi mới từ PhoneHub Admin: "${preview}"`);
+                toastRef.current.info(`Phản hồi mới từ PhoneHub: "${preview}"`);
               }
             }
           } catch {
-            // ignore malformed frame
+            // ignore
           }
         });
       },
@@ -164,7 +207,6 @@ export default function FloatingChatWidget() {
     client.activate();
     clientRef.current = client;
 
-    // Fallback sync every 8s in case WebSocket was temporarily disconnected
     const pollTimer = setInterval(async () => {
       if (!active || openRef.current) return;
       try {
@@ -172,7 +214,7 @@ export default function FloatingChatWidget() {
         const serverUnread = Number(res.data?.unreadCount || 0);
         if (serverUnread > prevUnreadRef.current) {
           playMessagePing();
-          toastRef.current.info(`Bạn có ${serverUnread} tin nhắn mới từ PhoneHub Admin`);
+          toastRef.current.info(`Bạn có ${serverUnread} tin nhắn mới từ PhoneHub`);
         }
         prevUnreadRef.current = serverUnread;
         setUnreadCount(serverUnread);
@@ -189,6 +231,63 @@ export default function FloatingChatWidget() {
     };
   }, [roomId, isAdmin, markAsReadOnServer]);
 
+  const dispatchMessage = useCallback(
+    async (text, productCard = null) => {
+      if (!roomId || !isAuthenticated) return;
+      const payload = {
+        roomId,
+        senderId: user.id,
+        senderName: user.fullName || 'Khách hàng',
+        senderRole: 'CUSTOMER',
+        content: text,
+        productId: productCard?.id || null,
+        productName: productCard?.name || null,
+        productThumbnail: productCard?.thumbnail || null,
+        productPrice: productCard?.price || null,
+      };
+
+      if (clientRef.current && clientRef.current.connected) {
+        clientRef.current.publish({
+          destination: '/app/chat.send',
+          body: JSON.stringify(payload),
+        });
+      } else {
+        try {
+          const res = await axiosClient.post(
+            `/chat/rooms/${encodeURIComponent(roomId)}/messages`,
+            payload
+          );
+          setMessages((prev) =>
+            prev.some((m) => m.id === res.data.id) ? prev : [...prev, res.data]
+          );
+        } catch {
+          toastRef.current.error('Không thể gửi tin nhắn, vui lòng thử lại');
+        }
+      }
+    },
+    [roomId, isAuthenticated, user]
+  );
+
+  // Listen to ProductDetailPage "Chat tư vấn sản phẩm này" button
+  useEffect(() => {
+    const handler = (event) => {
+      const detail = event.detail;
+      setOpen(true);
+      if (detail?.product && isAuthenticated && roomId) {
+        const variantLabel = [detail.color, detail.storage].filter(Boolean).join(' - ');
+        const text = variantLabel
+          ? `Tôi cần tư vấn về ${detail.product.name} (${variantLabel}) - giá ${formatVND(detail.price || detail.product.price)}`
+          : `Tôi cần tư vấn về ${detail.product.name} (${formatVND(detail.price || detail.product.price)})`;
+        dispatchMessage(text, {
+          ...detail.product,
+          price: detail.price || detail.product.price,
+        });
+      }
+    };
+    window.addEventListener('phonehub:open-chat-with-product', handler);
+    return () => window.removeEventListener('phonehub:open-chat-with-product', handler);
+  }, [isAuthenticated, roomId, dispatchMessage]);
+
   useEffect(() => {
     if (open) {
       endRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -196,40 +295,6 @@ export default function FloatingChatWidget() {
   }, [messages, open]);
 
   if (isAdmin) return null;
-
-  const dispatchMessage = async (text, productCard = null) => {
-    if (!roomId || !isAuthenticated) return;
-    const payload = {
-      roomId,
-      senderId: user.id,
-      senderName: user.fullName || 'Khách hàng',
-      senderRole: 'CUSTOMER',
-      content: text,
-      productId: productCard?.id || null,
-      productName: productCard?.name || null,
-      productThumbnail: productCard?.thumbnail || null,
-      productPrice: productCard?.price || null,
-    };
-
-    if (clientRef.current && clientRef.current.connected) {
-      clientRef.current.publish({
-        destination: '/app/chat.send',
-        body: JSON.stringify(payload),
-      });
-    } else {
-      try {
-        const res = await axiosClient.post(
-          `/chat/rooms/${encodeURIComponent(roomId)}/messages`,
-          payload
-        );
-        setMessages((prev) =>
-          prev.some((m) => m.id === res.data.id) ? prev : [...prev, res.data]
-        );
-      } catch {
-        toastRef.current.error('Không thể gửi tin nhắn, vui lòng thử lại');
-      }
-    }
-  };
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -239,11 +304,12 @@ export default function FloatingChatWidget() {
     dispatchMessage(text);
   };
 
-  const handleSendViewingProduct = () => {
-    if (!viewingProduct) return;
+  const handleSendProductCard = (prod) => {
+    if (!prod) return;
+    setPickerOpen(false);
     dispatchMessage(
-      `Tôi cần tư vấn thêm về ${viewingProduct.name} (${formatVND(viewingProduct.price)})`,
-      viewingProduct
+      `Tôi cần tư vấn thêm về ${prod.name} (${formatVND(prod.price)})`,
+      prod
     );
   };
 
@@ -256,7 +322,6 @@ export default function FloatingChatWidget() {
           className="relative group flex items-center gap-2.5 pl-4 pr-5 py-3.5 rounded-full bg-gradient-to-r from-[#2563EB] to-indigo-600 hover:brightness-110 text-white shadow-xl shadow-blue-600/30 transition-all hover:-translate-y-0.5"
           aria-label="Mở chat tư vấn"
         >
-          {/* Red pulsing dot + unread count badge when Admin has sent unread messages */}
           {unreadCount > 0 && (
             <span className="absolute -top-2 -right-1.5 flex items-center justify-center">
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#EF4444] opacity-75" />
@@ -279,7 +344,7 @@ export default function FloatingChatWidget() {
           </span>
         </button>
       ) : (
-        <div className="w-[calc(100vw-2.5rem)] sm:w-96 h-[520px] max-h-[82vh] bg-white rounded-3xl border border-slate-200 shadow-2xl flex flex-col overflow-hidden animate-fade-in-up">
+        <div className="w-[calc(100vw-2.5rem)] sm:w-96 h-[540px] max-h-[84vh] bg-white rounded-2xl border border-slate-200 shadow-2xl flex flex-col overflow-hidden animate-fade-in-up">
           {/* Header */}
           <div className="px-4 py-3.5 bg-gradient-to-r from-[#2563EB] to-indigo-600 text-white flex items-center justify-between">
             <div className="flex items-center gap-2.5">
@@ -315,17 +380,16 @@ export default function FloatingChatWidget() {
           </div>
 
           {!isAuthenticated ? (
-            /* Login Required Gate */
             <div className="flex-1 flex flex-col items-center justify-center p-7 text-center bg-slate-50/70 space-y-4">
               <div className="w-16 h-16 rounded-2xl bg-blue-50 border border-blue-100 text-[#2563EB] flex items-center justify-center shadow-sm">
                 <Lock className="w-8 h-8" />
               </div>
               <div className="space-y-1.5">
                 <h3 className="text-base font-extrabold text-slate-900">
-                  Đăng nhập để chat với Admin
+                  Đăng nhập để chat với tư vấn viên
                 </h3>
                 <p className="text-xs text-slate-500 leading-relaxed">
-                  Vui lòng đăng nhập tài khoản PhoneHub để nhắn tin trực tiếp với tư vấn viên, nhận thông báo phản hồi và lưu lại lịch sử hội thoại của bạn.
+                  Vui lòng đăng nhập tài khoản PhoneHub để nhắn tin trực tiếp, gửi thông tin sản phẩm cần hỏi và nhận thông báo phản hồi ngay lập tức.
                 </p>
               </div>
               <div className="w-full space-y-2.5 pt-2">
@@ -354,10 +418,10 @@ export default function FloatingChatWidget() {
                 {messages.length === 0 && (
                   <div className="text-center py-8 px-4 space-y-2">
                     <p className="text-sm font-bold text-slate-800">
-                      Xin chào {user?.fullName}! 👋
+                      Xin chào {user?.fullName}!
                     </p>
                     <p className="text-xs text-slate-500">
-                      Đội ngũ chuyên viên PhoneHub sẵn sàng giải đáp về cấu hình, giá ưu đãi, trả góp 0% và tồn kho chi nhánh.
+                      Nhấn biểu tượng gói hàng bên dưới để chọn &amp; gửi thông tin điện thoại/phụ kiện bạn muốn được tư vấn nhé.
                     </p>
                   </div>
                 )}
@@ -367,7 +431,7 @@ export default function FloatingChatWidget() {
                   return (
                     <div key={m.id} className={`flex flex-col ${isMe ? 'items-end' : 'items-start'}`}>
                       <span className="text-[10px] font-semibold text-slate-400 mb-0.5 px-1">
-                        {isMe ? 'Bạn' : m.senderName || 'PhoneHub Admin'}
+                        {isMe ? 'Bạn' : m.senderName || 'PhoneHub'}
                       </span>
                       <div
                         className={`max-w-[84%] rounded-2xl px-3.5 py-2.5 text-sm shadow-xs ${
@@ -410,8 +474,72 @@ export default function FloatingChatWidget() {
                 <div ref={endRef} />
               </div>
 
+              {/* Inline Product Picker Popover */}
+              {pickerOpen && (
+                <div className="border-t border-slate-200 bg-white max-h-60 flex flex-col">
+                  <div className="px-3 py-2 border-b border-slate-100 flex items-center gap-2">
+                    <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                    <input
+                      type="text"
+                      value={pickerQuery}
+                      onChange={(e) => setPickerQuery(e.target.value)}
+                      placeholder="Tìm điện thoại, phụ kiện để gửi..."
+                      className="flex-1 text-xs outline-none"
+                      autoFocus
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setPickerOpen(false)}
+                      className="text-slate-400 hover:text-slate-600"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                  <div className="flex-1 overflow-y-auto divide-y divide-slate-100">
+                    {pickerLoading ? (
+                      <p className="p-4 text-center text-xs text-slate-400">Đang tìm sản phẩm...</p>
+                    ) : pickerResults.length === 0 ? (
+                      <p className="p-4 text-center text-xs text-slate-400">
+                        Không tìm thấy sản phẩm phù hợp
+                      </p>
+                    ) : (
+                      pickerResults.map((prod) => (
+                        <button
+                          key={prod.id}
+                          type="button"
+                          onClick={() => handleSendProductCard(prod)}
+                          className="w-full px-3 py-2 flex items-center gap-2.5 text-left hover:bg-blue-50/70 transition-colors"
+                        >
+                          <div className="w-9 h-9 rounded-lg bg-slate-50 border border-slate-200/70 p-0.5 shrink-0 overflow-hidden">
+                            <ProductImage
+                              src={prod.thumbnail}
+                              alt={prod.name}
+                              iconClassName="w-4 h-4 text-slate-300"
+                            />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <p className="text-xs font-bold text-slate-800 truncate">{prod.name}</p>
+                            <div className="flex items-center gap-2 mt-0.5">
+                              <span className="text-[11px] font-bold text-[#EF4444]">
+                                {formatVND(prod.price)}
+                              </span>
+                              <span className="text-[10px] text-slate-400">
+                                {CATEGORY_MAP[prod.category]?.shortLabel || 'Điện thoại'}
+                              </span>
+                            </div>
+                          </div>
+                          <span className="text-[11px] font-bold text-[#2563EB] shrink-0">
+                            Gửi →
+                          </span>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
+
               {/* Quick-attach currently viewed product */}
-              {viewingProduct && (
+              {viewingProduct && !pickerOpen && (
                 <div className="px-3 py-2 bg-blue-50/90 border-t border-blue-100 flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
                     <Smartphone className="w-4 h-4 text-[#2563EB] shrink-0" />
@@ -421,7 +549,7 @@ export default function FloatingChatWidget() {
                   </div>
                   <button
                     type="button"
-                    onClick={handleSendViewingProduct}
+                    onClick={() => handleSendProductCard(viewingProduct)}
                     className="px-2.5 py-1 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-[11px] font-bold shrink-0"
                   >
                     Gửi thẻ SP
@@ -429,11 +557,23 @@ export default function FloatingChatWidget() {
                 </div>
               )}
 
-              {/* Input */}
+              {/* Input + Product Picker Trigger */}
               <form
                 onSubmit={handleSubmit}
                 className="p-3 bg-white border-t border-slate-100 flex items-center gap-2"
               >
+                <button
+                  type="button"
+                  onClick={() => setPickerOpen((v) => !v)}
+                  title="Chọn sản phẩm gửi vào chat"
+                  className={`p-2.5 rounded-xl border transition-colors shrink-0 ${
+                    pickerOpen
+                      ? 'bg-blue-50 border-blue-300 text-[#2563EB]'
+                      : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-[#2563EB]'
+                  }`}
+                >
+                  <PackagePlus className="w-4 h-4" />
+                </button>
                 <input
                   type="text"
                   value={input}
@@ -444,7 +584,7 @@ export default function FloatingChatWidget() {
                 <button
                   type="submit"
                   disabled={!input.trim()}
-                  className="p-2.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-40 text-white transition-colors"
+                  className="p-2.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-40 text-white transition-colors shrink-0"
                   aria-label="Gửi tin nhắn"
                 >
                   <Send className="w-4 h-4" />

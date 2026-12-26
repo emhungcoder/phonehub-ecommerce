@@ -1,37 +1,42 @@
 package com.phonehub.service;
 
 import com.phonehub.dto.DashboardStatsDto;
+import com.phonehub.dto.TopSellingProductDto;
 import com.phonehub.entity.OrderStatus;
+import com.phonehub.entity.Product;
 import com.phonehub.entity.Role;
-import com.phonehub.repository.OrderRepository;
-import com.phonehub.repository.ProductRepository;
-import com.phonehub.repository.UserRepository;
+import com.phonehub.repository.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.util.LinkedHashMap;
-import java.util.Map;
+import java.util.*;
 
 @Service
 public class AdminDashboardService {
 
     private final OrderRepository orderRepository;
+    private final OrderItemRepository orderItemRepository;
     private final ProductRepository productRepository;
     private final UserRepository userRepository;
+    private final ChatMessageRepository chatMessageRepository;
     private final OrderService orderService;
     private final ProductService productService;
 
     public AdminDashboardService(
             OrderRepository orderRepository,
+            OrderItemRepository orderItemRepository,
             ProductRepository productRepository,
             UserRepository userRepository,
+            ChatMessageRepository chatMessageRepository,
             OrderService orderService,
             ProductService productService
     ) {
         this.orderRepository = orderRepository;
+        this.orderItemRepository = orderItemRepository;
         this.productRepository = productRepository;
         this.userRepository = userRepository;
+        this.chatMessageRepository = chatMessageRepository;
         this.orderService = orderService;
         this.productService = productService;
     }
@@ -43,8 +48,20 @@ public class AdminDashboardService {
         BigDecimal revenue = orderRepository.sumTotalRevenueExcludingStatus(OrderStatus.CANCELLED);
         stats.setTotalRevenue(revenue != null ? revenue : BigDecimal.ZERO);
         stats.setTotalOrders(orderRepository.count());
-        stats.setTotalProducts(productRepository.count());
+
+        List<Product> allProducts = productRepository.findAll();
+        stats.setTotalProducts(allProducts.size());
+        stats.setPhoneCount(allProducts.stream()
+                .filter(p -> p.getCategory() == null || "PHONE".equalsIgnoreCase(p.getCategory()))
+                .count());
+        stats.setAccessoryCount(allProducts.stream()
+                .filter(p -> p.getCategory() != null && !"PHONE".equalsIgnoreCase(p.getCategory()))
+                .count());
+        stats.setOutOfStockCount(allProducts.stream().filter(p -> p.getStock() <= 0).count());
+        stats.setLowStockCount(allProducts.stream().filter(p -> p.getStock() > 0 && p.getStock() <= 10).count());
+
         stats.setTotalCustomers(userRepository.countByRole(Role.ROLE_USER));
+        stats.setUnreadChatCount(chatMessageRepository.countBySenderRoleAndReadByAdminFalse("CUSTOMER"));
 
         Map<String, Long> ordersByStatus = new LinkedHashMap<>();
         for (OrderStatus status : OrderStatus.values()) {
@@ -62,6 +79,50 @@ public class AdminDashboardService {
                 .map(productService::toDto)
                 .toList());
 
+        stats.setTopSellingProducts(computeTopSellingProducts(allProducts));
+
         return stats;
+    }
+
+    private List<TopSellingProductDto> computeTopSellingProducts(List<Product> allProducts) {
+        Map<Long, Integer> orderUnitsByProduct = new HashMap<>();
+        Map<Long, BigDecimal> orderRevenueByProduct = new HashMap<>();
+
+        List<Object[]> rows = orderItemRepository.aggregateSalesByProductExcludingStatus(OrderStatus.CANCELLED);
+        for (Object[] row : rows) {
+            if (row[0] == null) continue;
+            Long productId = ((Number) row[0]).longValue();
+            int qty = row[1] != null ? ((Number) row[1]).intValue() : 0;
+            BigDecimal rev = row[2] instanceof BigDecimal bd ? bd : BigDecimal.valueOf(((Number) row[2]).longValue());
+            orderUnitsByProduct.put(productId, qty);
+            orderRevenueByProduct.put(productId, rev);
+        }
+
+        return allProducts.stream()
+                .filter(Product::isActive)
+                .map(p -> {
+                    int historicalSold = p.getSoldCount() != null ? p.getSoldCount() : 0;
+                    int orderSold = orderUnitsByProduct.getOrDefault(p.getId(), 0);
+                    int units = Math.max(historicalSold, orderSold);
+                    BigDecimal computedRevenue = orderRevenueByProduct.containsKey(p.getId()) && orderSold >= historicalSold
+                            ? orderRevenueByProduct.get(p.getId())
+                            : p.getPrice().multiply(BigDecimal.valueOf(units));
+
+                    return new TopSellingProductDto(
+                            p.getId(),
+                            p.getName(),
+                            p.getBrand(),
+                            p.getCategory() != null ? p.getCategory() : "PHONE",
+                            p.getThumbnail(),
+                            p.getPrice(),
+                            units,
+                            computedRevenue,
+                            p.getStock()
+                    );
+                })
+                .sorted(Comparator.comparingInt(TopSellingProductDto::unitsSold).reversed()
+                        .thenComparing(TopSellingProductDto::revenue, Comparator.reverseOrder()))
+                .limit(10)
+                .toList();
     }
 }

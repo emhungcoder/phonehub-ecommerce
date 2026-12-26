@@ -26,8 +26,10 @@ import ProfilePage from './pages/ProfilePage';
 import AdminLayout from './pages/admin/AdminLayout';
 import AdminDashboardPage from './pages/admin/AdminDashboardPage';
 import AdminProductsPage from './pages/admin/AdminProductsPage';
+import AdminInventoryPage from './pages/admin/AdminInventoryPage';
 import AdminOrdersPage from './pages/admin/AdminOrdersPage';
 import AdminChatPage from './pages/admin/AdminChatPage';
+import AdminActivityLogsPage from './pages/admin/AdminActivityLogsPage';
 
 function StorefrontLayout() {
   return (
@@ -89,7 +91,7 @@ export default function App() {
                   />
                 </Route>
 
-                {/* Admin Dashboard */}
+                {/* Admin Operations Console (Staff + Super Admin) */}
                 <Route
                   path="/admin"
                   element={
@@ -99,9 +101,25 @@ export default function App() {
                   }
                 >
                   <Route index element={<AdminDashboardPage />} />
-                  <Route path="products" element={<AdminProductsPage />} />
                   <Route path="orders" element={<AdminOrdersPage />} />
+                  <Route path="inventory" element={<AdminInventoryPage />} />
                   <Route path="chat" element={<AdminChatPage />} />
+                  <Route
+                    path="products"
+                    element={
+                      <ProtectedRoute requireSuperAdmin>
+                        <AdminProductsPage />
+                      </ProtectedRoute>
+                    }
+                  />
+                  <Route
+                    path="activity-logs"
+                    element={
+                      <ProtectedRoute requireSuperAdmin>
+                        <AdminActivityLogsPage />
+                      </ProtectedRoute>
+                    }
+                  />
                 </Route>
 
                 {/* Fallback */}

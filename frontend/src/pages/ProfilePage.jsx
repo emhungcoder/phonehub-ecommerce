@@ -23,7 +23,7 @@ import { useToast } from '../context/ToastContext';
 import { formatDateTime, formatVND, getApiErrorMessage } from '../utils/format';
 
 export default function ProfilePage() {
-  const { user, isAdmin, updateLocalUser } = useAuth();
+  const { user, isAdmin, roleLabel, updateLocalUser } = useAuth();
   const toast = useToast();
 
   const [profileForm, setProfileForm] = useState({
@@ -137,7 +137,7 @@ export default function ProfilePage() {
                 </span>
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/15 text-xs font-bold">
                   <Shield className="w-3 h-3" />
-                  {isAdmin ? 'Quản trị viên' : 'Khách hàng'}
+                  {isAdmin ? roleLabel : 'Khách hàng'}
                 </span>
               </div>
             </div>

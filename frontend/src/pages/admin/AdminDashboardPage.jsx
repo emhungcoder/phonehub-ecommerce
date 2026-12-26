@@ -1,17 +1,19 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  DollarSign,
-  ShoppingBag,
-  Smartphone,
-  Users,
-  ArrowRight,
+  ArrowUpRight,
   AlertTriangle,
+  MessageSquare,
+  Package,
+  Boxes,
+  ShoppingBag,
   TrendingUp,
 } from 'lucide-react';
 import axiosClient from '../../api/axiosClient';
+import { useAuth } from '../../context/AuthContext';
 import ProductImage from '../../components/ProductImage';
 import {
+  CATEGORY_MAP,
   ORDER_STATUS_MAP,
   formatDateTime,
   formatVND,
@@ -19,9 +21,11 @@ import {
 } from '../../utils/format';
 
 export default function AdminDashboardPage() {
+  const { isSuperAdmin } = useAuth();
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [topTab, setTopTab] = useState('ALL');
 
   useEffect(() => {
     let mounted = true;
@@ -41,133 +45,288 @@ export default function AdminDashboardPage() {
     };
   }, []);
 
+  const filteredTopSelling = useMemo(() => {
+    const list = stats?.topSellingProducts || [];
+    if (topTab === 'PHONE') return list.filter((p) => (p.category || 'PHONE') === 'PHONE');
+    if (topTab === 'ACCESSORY') return list.filter((p) => (p.category || 'PHONE') !== 'PHONE');
+    return list;
+  }, [stats, topTab]);
+
   if (loading) {
     return (
-      <div className="space-y-6 animate-pulse">
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
+      <div className="space-y-5 animate-pulse">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
           {[1, 2, 3, 4].map((i) => (
-            <div key={i} className="h-32 bg-white rounded-2xl border border-slate-200" />
+            <div key={i} className="h-24 bg-white rounded-xl border border-slate-200" />
           ))}
         </div>
-        <div className="h-72 bg-white rounded-2xl border border-slate-200" />
+        <div className="h-72 bg-white rounded-xl border border-slate-200" />
       </div>
     );
   }
 
   if (error || !stats) {
     return (
-      <div className="rounded-2xl bg-rose-50 border border-rose-200 p-5 text-sm text-rose-700 font-medium">
+      <div className="rounded-xl bg-red-50 border border-red-200 p-4 text-sm text-red-700">
         {error || 'Không thể tải dữ liệu thống kê'}
       </div>
     );
   }
 
-  const statCards = [
-    {
-      label: 'Tổng doanh thu',
-      value: formatVND(stats.totalRevenue),
-      icon: DollarSign,
-      bg: 'bg-blue-50 text-[#2563EB]',
-      sub: 'Không tính đơn đã hủy',
-    },
-    {
-      label: 'Tổng đơn hàng',
-      value: stats.totalOrders,
-      icon: ShoppingBag,
-      bg: 'bg-orange-50 text-[#F97316]',
-      sub: `${stats.ordersByStatus?.PENDING || 0} đơn chờ xác nhận`,
-    },
-    {
-      label: 'Tổng sản phẩm',
-      value: stats.totalProducts,
-      icon: Smartphone,
-      bg: 'bg-emerald-50 text-emerald-600',
-      sub: 'Đang hiển thị trên hệ thống',
-    },
-    {
-      label: 'Khách hàng',
-      value: stats.totalCustomers,
-      icon: Users,
-      bg: 'bg-violet-50 text-violet-600',
-      sub: 'Tài khoản thành viên',
-    },
-  ];
-
+  const pendingOrders = stats.ordersByStatus?.PENDING || 0;
   const totalOrdersForBar = Math.max(1, stats.totalOrders || 1);
 
   return (
-    <div className="space-y-7">
+    <div className="space-y-6">
+      {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold text-slate-900">Tổng quan kinh doanh</h1>
-          <p className="text-sm text-slate-500 mt-0.5">
-            Theo dõi nhanh doanh thu, đơn hàng và tình trạng tồn kho cửa hàng
+          <h1 className="text-xl font-semibold text-slate-900 tracking-tight">
+            Tổng quan vận hành
+          </h1>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Theo dõi doanh thu, tiến độ đơn hàng, tồn kho và sản phẩm bán chạy theo thời gian thực.
           </p>
         </div>
-        <div className="flex gap-2.5">
-          <Link
-            to="/admin/products"
-            className="px-4 py-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs sm:text-sm font-bold shadow-sm"
-          >
-            + Quản lý sản phẩm
-          </Link>
+        <div className="flex flex-wrap items-center gap-2">
           <Link
             to="/admin/orders"
-            className="px-4 py-2 rounded-xl bg-white border border-slate-200 hover:border-[#2563EB] text-slate-700 text-xs sm:text-sm font-bold"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700 transition-colors"
           >
-            Xem đơn hàng
+            <ShoppingBag className="w-3.5 h-3.5 text-slate-500" />
+            Xử lý đơn ({pendingOrders})
           </Link>
+          <Link
+            to="/admin/inventory"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700 transition-colors"
+          >
+            <Boxes className="w-3.5 h-3.5 text-slate-500" />
+            Cập nhật kho
+          </Link>
+          {isSuperAdmin && (
+            <Link
+              to="/admin/products"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white transition-colors"
+            >
+              <Package className="w-3.5 h-3.5" />
+              Quản lý sản phẩm
+            </Link>
+          )}
         </div>
       </div>
 
-      {/* 4 KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
-        {statCards.map((card) => {
-          const Icon = card.icon;
-          return (
-            <div
-              key={card.label}
-              className="bg-white rounded-2xl border border-slate-200/80 shadow-card p-5 flex items-start justify-between gap-3"
-            >
-              <div>
-                <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                  {card.label}
-                </p>
-                <p className="text-2xl font-extrabold text-slate-900 mt-2">{card.value}</p>
-                <p className="text-xs text-slate-400 mt-1.5 flex items-center gap-1">
-                  <TrendingUp className="w-3.5 h-3.5 text-emerald-500" />
-                  {card.sub}
-                </p>
-              </div>
-              <div className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 ${card.bg}`}>
-                <Icon className="w-6 h-6" />
-              </div>
-            </div>
-          );
-        })}
+      {/* 4 Flat Executive Metric Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <div className="bg-white rounded-xl border border-slate-200 p-4">
+          <div className="flex items-center justify-between text-xs text-slate-500">
+            <span className="font-medium">Doanh thu ghi nhận</span>
+            <TrendingUp className="w-4 h-4 text-slate-400" />
+          </div>
+          <p className="text-2xl font-semibold text-slate-900 mt-2 tabular-nums tracking-tight">
+            {formatVND(stats.totalRevenue)}
+          </p>
+          <p className="text-[11px] text-slate-500 mt-1">
+            Tổng đơn không tính đơn hủy ({stats.totalOrders} đơn)
+          </p>
+        </div>
+
+        <div className="bg-white rounded-xl border border-slate-200 p-4">
+          <div className="flex items-center justify-between text-xs text-slate-500">
+            <span className="font-medium">Đơn chờ xử lý</span>
+            <ShoppingBag className="w-4 h-4 text-slate-400" />
+          </div>
+          <div className="flex items-baseline gap-2 mt-2">
+            <p className="text-2xl font-semibold text-slate-900 tabular-nums">{pendingOrders}</p>
+            <span className="text-xs text-slate-400">/ {stats.totalOrders} tổng đơn</span>
+          </div>
+          <p className="text-[11px] text-slate-500 mt-1">
+            {stats.ordersByStatus?.SHIPPING || 0} đang giao • {stats.ordersByStatus?.COMPLETED || 0} hoàn thành
+          </p>
+        </div>
+
+        <div className="bg-white rounded-xl border border-slate-200 p-4">
+          <div className="flex items-center justify-between text-xs text-slate-500">
+            <span className="font-medium">Danh mục &amp; Cảnh báo kho</span>
+            <Boxes className="w-4 h-4 text-slate-400" />
+          </div>
+          <div className="flex items-baseline gap-2 mt-2">
+            <p className="text-2xl font-semibold text-slate-900 tabular-nums">
+              {stats.totalProducts}
+            </p>
+            <span className="text-xs text-slate-400">
+              ({stats.phoneCount || 0} ĐT • {stats.accessoryCount || 0} PK)
+            </span>
+          </div>
+          <p className="text-[11px] mt-1">
+            <span className={stats.outOfStockCount > 0 ? 'text-red-600 font-medium' : 'text-slate-500'}>
+              {stats.outOfStockCount || 0} hết hàng
+            </span>
+            <span className="text-slate-300 mx-1.5">•</span>
+            <span className={stats.lowStockCount > 0 ? 'text-amber-700 font-medium' : 'text-slate-500'}>
+              {stats.lowStockCount || 0} sắp hết (&le;10)
+            </span>
+          </p>
+        </div>
+
+        <div className="bg-white rounded-xl border border-slate-200 p-4">
+          <div className="flex items-center justify-between text-xs text-slate-500">
+            <span className="font-medium">Khách hàng &amp; Hỗ trợ</span>
+            <MessageSquare className="w-4 h-4 text-slate-400" />
+          </div>
+          <div className="flex items-baseline gap-2 mt-2">
+            <p className="text-2xl font-semibold text-slate-900 tabular-nums">
+              {stats.totalCustomers}
+            </p>
+            <span className="text-xs text-slate-400">tài khoản</span>
+          </div>
+          <div className="mt-1 flex items-center justify-between text-[11px]">
+            <span className={stats.unreadChatCount > 0 ? 'text-red-600 font-semibold' : 'text-slate-500'}>
+              {stats.unreadChatCount || 0} tin nhắn chưa đọc
+            </span>
+            <Link to="/admin/chat" className="text-slate-700 hover:text-slate-900 font-medium underline">
+              Mở chat
+            </Link>
+          </div>
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      {/* Top Selling Products Table */}
+      <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-semibold text-slate-900">Top sản phẩm bán chạy</h2>
+            <p className="text-xs text-slate-500">
+              Xếp hạng theo số lượng bán ra và doanh thu ước tính
+            </p>
+          </div>
+          <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs">
+            {[
+              { id: 'ALL', label: 'Tất cả' },
+              { id: 'PHONE', label: 'Điện thoại' },
+              { id: 'ACCESSORY', label: 'Phụ kiện' },
+            ].map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setTopTab(t.id)}
+                className={`px-3 py-1 rounded-md font-medium transition-colors ${
+                  topTab === t.id
+                    ? 'bg-white text-slate-900 shadow-xs border border-slate-200/80'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-[13px]">
+            <thead className="bg-slate-50/80 text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-b border-slate-200">
+              <tr>
+                <th className="px-5 py-2.5 w-12">#</th>
+                <th className="px-4 py-2.5">Sản phẩm</th>
+                <th className="px-4 py-2.5">Loại</th>
+                <th className="px-4 py-2.5 text-right">Đơn giá</th>
+                <th className="px-4 py-2.5 text-right">Đã bán</th>
+                <th className="px-4 py-2.5 text-right">Doanh thu</th>
+                <th className="px-5 py-2.5 text-right">Tồn kho</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {filteredTopSelling.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="px-5 py-8 text-center text-slate-400 text-xs">
+                    Chưa có dữ liệu sản phẩm bán chạy trong nhóm này
+                  </td>
+                </tr>
+              ) : (
+                filteredTopSelling.slice(0, 8).map((item, idx) => (
+                  <tr key={item.productId} className="hover:bg-slate-50/70">
+                    <td className="px-5 py-3 font-semibold text-slate-400 tabular-nums">
+                      {idx + 1}
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-3">
+                        <div className="w-9 h-9 rounded-lg bg-slate-50 border border-slate-200/70 p-1 shrink-0 overflow-hidden">
+                          <ProductImage
+                            src={item.thumbnail}
+                            alt={item.name}
+                            iconClassName="w-4 h-4 text-slate-300"
+                          />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="font-medium text-slate-900 truncate max-w-[260px]">
+                            {item.name}
+                          </p>
+                          <p className="text-[11px] text-slate-500">{item.brand}</p>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3">
+                      <span
+                        className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium border ${
+                          (item.category || 'PHONE') === 'PHONE'
+                            ? 'bg-slate-50 text-slate-700 border-slate-200'
+                            : 'bg-blue-50/70 text-blue-700 border-blue-200/70'
+                        }`}
+                      >
+                        {CATEGORY_MAP[item.category]?.shortLabel || 'Điện thoại'}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-right text-slate-600 tabular-nums">
+                      {formatVND(item.price)}
+                    </td>
+                    <td className="px-4 py-3 text-right font-semibold text-slate-900 tabular-nums">
+                      {item.unitsSold.toLocaleString('vi-VN')}
+                    </td>
+                    <td className="px-4 py-3 text-right font-semibold text-slate-900 tabular-nums">
+                      {formatVND(item.revenue)}
+                    </td>
+                    <td className="px-5 py-3 text-right tabular-nums">
+                      <span
+                        className={`inline-flex px-2 py-0.5 rounded text-[11px] font-medium ${
+                          item.stock <= 0
+                            ? 'bg-red-50 text-red-700'
+                            : item.stock <= 10
+                            ? 'bg-amber-50 text-amber-700'
+                            : 'bg-emerald-50 text-emerald-700'
+                        }`}
+                      >
+                        {item.stock}
+                      </span>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Bottom 2-Column Operational Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Recent Orders */}
-        <div className="lg:col-span-8 bg-white rounded-2xl border border-slate-200/80 shadow-card overflow-hidden">
-          <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
-            <h2 className="text-base font-extrabold text-slate-900">Đơn hàng gần đây</h2>
+        <div className="lg:col-span-8 bg-white rounded-xl border border-slate-200 overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-slate-900">Đơn hàng gần đây</h2>
             <Link
               to="/admin/orders"
-              className="text-xs font-bold text-[#2563EB] hover:underline flex items-center gap-1"
+              className="text-xs font-medium text-slate-600 hover:text-slate-900 inline-flex items-center gap-1"
             >
-              Xem tất cả <ArrowRight className="w-3.5 h-3.5" />
+              Xem tất cả <ArrowUpRight className="w-3.5 h-3.5" />
             </Link>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-slate-50 text-xs font-bold text-slate-500 uppercase">
+            <table className="w-full text-left text-[13px]">
+              <thead className="bg-slate-50/80 text-[11px] font-semibold text-slate-500 uppercase tracking-wider border-b border-slate-200">
                 <tr>
-                  <th className="px-5 py-3">Mã đơn</th>
-                  <th className="px-5 py-3">Khách hàng</th>
-                  <th className="px-5 py-3">Tổng tiền</th>
-                  <th className="px-5 py-3">Trạng thái</th>
-                  <th className="px-5 py-3">Ngày đặt</th>
+                  <th className="px-5 py-2.5">Mã đơn</th>
+                  <th className="px-4 py-2.5">Khách hàng</th>
+                  <th className="px-4 py-2.5 text-right">Tổng tiền</th>
+                  <th className="px-4 py-2.5">Trạng thái</th>
+                  <th className="px-5 py-2.5 text-right">Thời gian</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -176,24 +335,24 @@ export default function AdminDashboardPage() {
                     const st = ORDER_STATUS_MAP[order.status] || ORDER_STATUS_MAP.PENDING;
                     return (
                       <tr key={order.id} className="hover:bg-slate-50/70">
-                        <td className="px-5 py-3.5 font-extrabold text-[#2563EB]">
+                        <td className="px-5 py-3 font-mono text-xs font-semibold text-slate-900">
                           {order.orderCode}
                         </td>
-                        <td className="px-5 py-3.5">
-                          <p className="font-bold text-slate-800">{order.shippingName}</p>
-                          <p className="text-xs text-slate-400">{order.shippingPhone}</p>
+                        <td className="px-4 py-3">
+                          <p className="font-medium text-slate-800">{order.shippingName}</p>
+                          <p className="text-[11px] text-slate-400">{order.shippingPhone}</p>
                         </td>
-                        <td className="px-5 py-3.5 font-extrabold text-slate-900">
+                        <td className="px-4 py-3 text-right font-semibold text-slate-900 tabular-nums">
                           {formatVND(order.totalAmount)}
                         </td>
-                        <td className="px-5 py-3.5">
+                        <td className="px-4 py-3">
                           <span
-                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold ${st.badgeClass}`}
+                            className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium ${st.badgeClass}`}
                           >
                             {st.label}
                           </span>
                         </td>
-                        <td className="px-5 py-3.5 text-xs text-slate-500">
+                        <td className="px-5 py-3 text-right text-xs text-slate-500 tabular-nums">
                           {formatDateTime(order.createdAt)}
                         </td>
                       </tr>
@@ -201,7 +360,7 @@ export default function AdminDashboardPage() {
                   })
                 ) : (
                   <tr>
-                    <td colSpan={5} className="px-5 py-8 text-center text-slate-400">
+                    <td colSpan={5} className="px-5 py-8 text-center text-slate-400 text-xs">
                       Chưa có đơn hàng nào
                     </td>
                   </tr>
@@ -211,24 +370,23 @@ export default function AdminDashboardPage() {
           </div>
         </div>
 
-        {/* Right Column: Order Breakdown + Low Stock */}
-        <div className="lg:col-span-4 space-y-6">
-          {/* Status Distribution */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-card p-5 space-y-4">
-            <h2 className="text-base font-extrabold text-slate-900">Phân bổ đơn hàng</h2>
-            <div className="space-y-3">
+        {/* Right Column: Order Breakdown & Low Stock */}
+        <div className="lg:col-span-4 space-y-5">
+          <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3.5">
+            <h2 className="text-sm font-semibold text-slate-900">Phân bổ trạng thái đơn</h2>
+            <div className="space-y-2.5">
               {Object.entries(ORDER_STATUS_MAP).map(([key, meta]) => {
                 const count = stats.ordersByStatus?.[key] || 0;
                 const pct = Math.round((count / totalOrdersForBar) * 100);
                 return (
                   <div key={key} className="space-y-1">
-                    <div className="flex justify-between text-xs font-bold">
-                      <span className="text-slate-700">{meta.label}</span>
-                      <span className="text-slate-900">
+                    <div className="flex justify-between text-xs">
+                      <span className="text-slate-600">{meta.label}</span>
+                      <span className="font-semibold text-slate-900 tabular-nums">
                         {count} ({pct}%)
                       </span>
                     </div>
-                    <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
+                    <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
                       <div
                         className={`h-full rounded-full ${meta.dotClass}`}
                         style={{ width: `${pct}%` }}
@@ -240,30 +398,45 @@ export default function AdminDashboardPage() {
             </div>
           </div>
 
-          {/* Low Stock Products */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-card p-5 space-y-4">
-            <div className="flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 text-amber-500" />
-              <h2 className="text-base font-extrabold text-slate-900">Sắp hết hàng</h2>
+          <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-1.5">
+                <AlertTriangle className="w-4 h-4 text-amber-600" />
+                <h2 className="text-sm font-semibold text-slate-900">Cảnh báo tồn kho thấp</h2>
+              </div>
+              <Link
+                to="/admin/inventory"
+                className="text-xs font-medium text-slate-600 hover:text-slate-900 underline"
+              >
+                Nhập kho
+              </Link>
             </div>
-            <div className="space-y-3">
+            <div className="divide-y divide-slate-100">
               {stats.lowStockProducts?.length ? (
                 stats.lowStockProducts.map((p) => (
-                  <div key={p.id} className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-lg bg-slate-50 p-1 shrink-0 overflow-hidden">
-                      <ProductImage src={p.thumbnail} alt={p.name} iconClassName="w-4 h-4 text-slate-300" />
+                  <div key={p.id} className="py-2.5 first:pt-0 last:pb-0 flex items-center gap-2.5">
+                    <div className="w-8 h-8 rounded-md bg-slate-50 border border-slate-200/70 p-0.5 shrink-0 overflow-hidden">
+                      <ProductImage
+                        src={p.thumbnail}
+                        alt={p.name}
+                        iconClassName="w-4 h-4 text-slate-300"
+                      />
                     </div>
                     <div className="flex-1 min-w-0">
-                      <p className="text-xs font-bold text-slate-800 truncate">{p.name}</p>
+                      <p className="text-xs font-medium text-slate-800 truncate">{p.name}</p>
                       <p className="text-[11px] text-slate-400">{p.brand}</p>
                     </div>
-                    <span className="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-700 text-xs font-extrabold">
+                    <span
+                      className={`px-2 py-0.5 rounded text-[11px] font-semibold tabular-nums ${
+                        p.stock <= 0 ? 'bg-red-50 text-red-700' : 'bg-amber-50 text-amber-700'
+                      }`}
+                    >
                       Còn {p.stock}
                     </span>
                   </div>
                 ))
               ) : (
-                <p className="text-xs text-slate-500">Tất cả sản phẩm đều còn tồn kho dồi dào.</p>
+                <p className="text-xs text-slate-500 py-2">Tồn kho hiện tại ổn định.</p>
               )}
             </div>
           </div>

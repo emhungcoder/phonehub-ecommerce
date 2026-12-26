@@ -124,7 +124,7 @@ public class ClickCollectService {
         StockReservation r = reservationRepository.findById(reservationId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phiếu giữ hàng"));
 
-        if (!r.getUser().getId().equals(user.getId()) && user.getRole() != Role.ROLE_ADMIN) {
+        if (!r.getUser().getId().equals(user.getId()) && !user.getRole().isAdminPortal()) {
             throw new BadRequestException("Bạn không có quyền hủy phiếu giữ hàng này");
         }
         if (r.getStatus() != StockReservation.ReservationStatus.ACTIVE) {

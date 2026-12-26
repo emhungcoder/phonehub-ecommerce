@@ -1,6 +1,7 @@
 package com.phonehub.service;
 
 import com.phonehub.dto.BrandOverviewDto;
+import com.phonehub.dto.BulkProductActionRequest;
 import com.phonehub.dto.PageResponse;
 import com.phonehub.dto.ProductDto;
 import com.phonehub.dto.ProductRequest;
@@ -8,9 +9,11 @@ import com.phonehub.dto.ProductVariantDto;
 import com.phonehub.entity.Product;
 import com.phonehub.entity.ProductImage;
 import com.phonehub.entity.ProductVariant;
+import com.phonehub.exception.BadRequestException;
 import com.phonehub.exception.ResourceNotFoundException;
 import com.phonehub.repository.ProductRepository;
 import com.phonehub.repository.ProductSpecifications;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -20,10 +23,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
@@ -32,15 +37,27 @@ public class ProductService {
     private final ProductRepository productRepository;
     private final ProductImageService productImageService;
     private final PriceAlertService priceAlertService;
+    private final ActivityLogService activityLogService;
 
     public ProductService(
             ProductRepository productRepository,
             ProductImageService productImageService,
             PriceAlertService priceAlertService
     ) {
+        this(productRepository, productImageService, priceAlertService, null);
+    }
+
+    @Autowired
+    public ProductService(
+            ProductRepository productRepository,
+            ProductImageService productImageService,
+            PriceAlertService priceAlertService,
+            ActivityLogService activityLogService
+    ) {
         this.productRepository = productRepository;
         this.productImageService = productImageService;
         this.priceAlertService = priceAlertService;
+        this.activityLogService = activityLogService;
     }
 
     @Transactional(readOnly = true)
@@ -211,6 +228,9 @@ public class ProductService {
         product.recalculateDiscount();
         Product saved = productRepository.save(product);
         priceAlertService.recordPriceChange(saved);
+        logActivity("CREATE_PRODUCT", String.valueOf(saved.getId()),
+                "Thêm sản phẩm mới \"" + saved.getName() + "\" (" + saved.getCategory() + ")",
+                "Hãng: " + saved.getBrand() + " | Giá: " + saved.getPrice() + " | Kho: " + saved.getStock());
         return toDto(saved);
     }
 
@@ -230,6 +250,9 @@ public class ProductService {
         if (oldPrice != null && saved.getPrice().compareTo(oldPrice) < 0) {
             priceAlertService.checkAndNotifyPriceDrops(saved.getId(), saved.getName(), saved.getPrice());
         }
+        logActivity("UPDATE_PRODUCT", String.valueOf(saved.getId()),
+                "Cập nhật sản phẩm \"" + saved.getName() + "\"",
+                "Giá: " + oldPrice + " -> " + saved.getPrice() + " | Kho: " + saved.getStock());
         return toDto(saved);
     }
 
@@ -237,8 +260,126 @@ public class ProductService {
     public void deleteProduct(Long id) {
         Product product = productRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm với ID: " + id));
+        String name = product.getName();
         productImageService.scheduleCleanupForProduct(product);
         productRepository.delete(product);
+        logActivity("DELETE_PRODUCT", String.valueOf(id), "Xóa sản phẩm \"" + name + "\"", null);
+    }
+
+    @Transactional
+    public Map<String, Object> bulkAction(BulkProductActionRequest req) {
+        List<Product> products = productRepository.findAllById(req.getProductIds());
+        if (products.isEmpty()) {
+            throw new ResourceNotFoundException("Không tìm thấy sản phẩm nào trong danh sách chọn");
+        }
+
+        String action = req.getAction().trim().toUpperCase(Locale.ROOT);
+        int count = products.size();
+        String humanSummary;
+
+        switch (action) {
+            case "DELETE" -> {
+                for (Product p : products) {
+                    productImageService.scheduleCleanupForProduct(p);
+                }
+                productRepository.deleteAll(products);
+                humanSummary = "Xóa hàng loạt " + count + " sản phẩm";
+            }
+            case "SET_FLASH_SALE" -> {
+                products.forEach(p -> p.setFlashSale(true));
+                productRepository.saveAll(products);
+                humanSummary = "Bật Flash Sale cho " + count + " sản phẩm";
+            }
+            case "UNSET_FLASH_SALE" -> {
+                products.forEach(p -> p.setFlashSale(false));
+                productRepository.saveAll(products);
+                humanSummary = "Tắt Flash Sale cho " + count + " sản phẩm";
+            }
+            case "SET_FEATURED" -> {
+                products.forEach(p -> p.setFeatured(true));
+                productRepository.saveAll(products);
+                humanSummary = "Đánh dấu Nổi bật cho " + count + " sản phẩm";
+            }
+            case "UNSET_FEATURED" -> {
+                products.forEach(p -> p.setFeatured(false));
+                productRepository.saveAll(products);
+                humanSummary = "Bỏ Nổi bật cho " + count + " sản phẩm";
+            }
+            case "ACTIVATE" -> {
+                products.forEach(p -> p.setActive(true));
+                productRepository.saveAll(products);
+                humanSummary = "Mở bán lại " + count + " sản phẩm";
+            }
+            case "DEACTIVATE" -> {
+                products.forEach(p -> p.setActive(false));
+                productRepository.saveAll(products);
+                humanSummary = "Ẩn kinh doanh " + count + " sản phẩm";
+            }
+            case "ADJUST_STOCK" -> {
+                int delta = req.getValue() != null ? req.getValue() : 0;
+                for (Product p : products) {
+                    int next = Math.max(0, p.getStock() + delta);
+                    p.setStock(next);
+                    if (p.getVariants() != null && p.getVariants().size() == 1) {
+                        p.getVariants().get(0).setStock(next);
+                    }
+                }
+                productRepository.saveAll(products);
+                humanSummary = "Điều chỉnh tồn kho (" + (delta >= 0 ? "+" : "") + delta + ") cho " + count + " sản phẩm";
+            }
+            case "SET_STOCK" -> {
+                if (req.getValue() == null || req.getValue() < 0) {
+                    throw new BadRequestException("Số lượng tồn kho phải >= 0");
+                }
+                int val = req.getValue();
+                for (Product p : products) {
+                    p.setStock(val);
+                    if (p.getVariants() != null && p.getVariants().size() == 1) {
+                        p.getVariants().get(0).setStock(val);
+                    }
+                }
+                productRepository.saveAll(products);
+                humanSummary = "Đặt tồn kho = " + val + " cho " + count + " sản phẩm";
+            }
+            case "APPLY_DISCOUNT_PERCENT" -> {
+                if (req.getValue() == null || req.getValue() < 1 || req.getValue() > 70) {
+                    throw new BadRequestException("Mức giảm giá phải từ 1% đến 70%");
+                }
+                int pct = req.getValue();
+                BigDecimal multiplier = BigDecimal.valueOf(100 - pct).divide(BigDecimal.valueOf(100), 4, RoundingMode.HALF_UP);
+                for (Product p : products) {
+                    BigDecimal orig = p.getOriginalPrice() != null && p.getOriginalPrice().compareTo(BigDecimal.ZERO) > 0
+                            ? p.getOriginalPrice() : p.getPrice();
+                    BigDecimal nextPrice = orig.multiply(multiplier)
+                            .divide(BigDecimal.valueOf(10_000L), 0, RoundingMode.HALF_UP)
+                            .multiply(BigDecimal.valueOf(10_000L));
+                    if (nextPrice.compareTo(BigDecimal.valueOf(10_000L)) < 0) {
+                        nextPrice = BigDecimal.valueOf(10_000L);
+                    }
+                    BigDecimal oldPrice = p.getPrice();
+                    p.setOriginalPrice(orig);
+                    p.setPrice(nextPrice);
+                    p.recalculateDiscount();
+                    if (oldPrice != null && nextPrice.compareTo(oldPrice) < 0) {
+                        priceAlertService.recordPriceChange(p);
+                        priceAlertService.checkAndNotifyPriceDrops(p.getId(), p.getName(), nextPrice);
+                    }
+                }
+                productRepository.saveAll(products);
+                humanSummary = "Áp dụng giảm giá -" + pct + "% cho " + count + " sản phẩm";
+            }
+            default -> throw new BadRequestException("Thao tác hàng loạt không hợp lệ: " + action);
+        }
+
+        String names = products.stream().map(Product::getName).limit(8).reduce((a, b) -> a + ", " + b).orElse("");
+        logActivity("BULK_PRODUCT_ACTION", "BULK(" + count + ")", humanSummary, "Danh sách: " + names);
+        return Map.of("affectedCount", count, "message", humanSummary);
+    }
+
+    private void logActivity(String action, String targetId, String summary, String details) {
+        if (activityLogService != null) {
+            activityLogService.logCurrent(action, "PRODUCT", targetId, summary, details);
+        }
     }
 
     private void applyRequest(Product product, ProductRequest request) {
