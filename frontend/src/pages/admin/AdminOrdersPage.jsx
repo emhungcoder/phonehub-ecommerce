@@ -86,7 +86,7 @@ export default function AdminOrdersPage() {
         setSelectedOrder(res.data);
       }
       toast.success(
-        `Đã chuyển đơn sang "${ORDER_STATUS_MAP[nextStatus]?.label || nextStatus}"`
+        `Đã chuyển đơn sang "${ORDER_STATUS_MAP[nextStatus]?.label || nextStatus}" và tự động nhắn tin thông báo khách`
       );
     } catch (err) {
       toast.error(getApiErrorMessage(err));

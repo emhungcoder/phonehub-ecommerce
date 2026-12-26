@@ -60,6 +60,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/auth/**").permitAll()
                         .requestMatchers("/ws/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/products/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/brands/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/compare/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/warranty/lookup").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/branches/**").permitAll()

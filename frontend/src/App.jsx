@@ -26,6 +26,7 @@ import ProfilePage from './pages/ProfilePage';
 import AdminLayout from './pages/admin/AdminLayout';
 import AdminDashboardPage from './pages/admin/AdminDashboardPage';
 import AdminProductsPage from './pages/admin/AdminProductsPage';
+import AdminBrandsPage from './pages/admin/AdminBrandsPage';
 import AdminInventoryPage from './pages/admin/AdminInventoryPage';
 import AdminOrdersPage from './pages/admin/AdminOrdersPage';
 import AdminChatPage from './pages/admin/AdminChatPage';
@@ -109,6 +110,14 @@ export default function App() {
                     element={
                       <ProtectedRoute requireSuperAdmin>
                         <AdminProductsPage />
+                      </ProtectedRoute>
+                    }
+                  />
+                  <Route
+                    path="brands"
+                    element={
+                      <ProtectedRoute requireSuperAdmin>
+                        <AdminBrandsPage />
                       </ProtectedRoute>
                     }
                   />

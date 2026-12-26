@@ -195,10 +195,12 @@ export default function BrandsPage() {
 
                   <div className="flex items-center justify-between pt-1">
                     <span className="text-xs font-extrabold text-[#EF4444]">
-                      Từ {formatVND(b.minPrice)}
+                      {b.productCount > 0 && Number(b.minPrice) > 0
+                        ? `Từ ${formatVND(b.minPrice)}`
+                        : 'Sắp mở bán'}
                     </span>
                     <span className="inline-flex items-center gap-1 text-xs font-bold text-[#2563EB] group-hover:translate-x-0.5 transition-transform">
-                      Xem máy <ArrowRight className="w-3.5 h-3.5" />
+                      Xem SP <ArrowRight className="w-3.5 h-3.5" />
                     </span>
                   </div>
                 </div>

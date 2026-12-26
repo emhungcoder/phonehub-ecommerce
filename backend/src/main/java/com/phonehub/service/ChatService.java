@@ -14,8 +14,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.text.NumberFormat;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 
 @Service
 public class ChatService {
@@ -100,6 +102,77 @@ public class ChatService {
         messagingTemplate.convertAndSend("/topic/admin/chats", dto);
 
         return dto;
+    }
+
+    /**
+     * Tự động gửi tin nhắn thông báo vào phòng chat của khách hàng mỗi khi Admin/Staff cập nhật trạng thái đơn hàng.
+     * Lưu vào DB với readByCustomer=false và đẩy real-time qua WebSocket để khách lập tức thấy chấm đỏ + toast + chuông.
+     */
+    @Transactional
+    public ChatMessageDto sendOrderStatusNotification(
+            Order order,
+            OrderStatus oldStatus,
+            OrderStatus newStatus,
+            List<DeviceWarranty> activatedWarranties
+    ) {
+        if (order == null || order.getUser() == null || order.getUser().getId() == null) {
+            return null;
+        }
+        String roomId = "user-" + order.getUser().getId();
+        String totalFormatted = formatVnd(order.getTotalAmount());
+
+        StringBuilder body = new StringBuilder();
+        switch (newStatus) {
+            case SHIPPING -> body.append("Đơn hàng #").append(order.getOrderCode())
+                    .append(" của bạn đã được xác nhận và bàn giao cho đơn vị vận chuyển!\n")
+                    .append("• Tổng thanh toán: ").append(totalFormatted).append("\n")
+                    .append("• Địa chỉ nhận: ").append(order.getShippingAddress()).append("\n")
+                    .append("Vui lòng chú ý điện thoại để nhận hàng. Bạn có thể kiểm tra chi tiết tại mục Đơn hàng của tôi.");
+            case COMPLETED -> {
+                body.append("Đơn hàng #").append(order.getOrderCode())
+                        .append(" đã giao thành công! Cảm ơn bạn đã tin tưởng mua sắm tại PhoneHub.\n")
+                        .append("• Tổng thanh toán: ").append(totalFormatted);
+                if (order.getPointsEarned() != null && order.getPointsEarned() > 0) {
+                    body.append("\n• Điểm thưởng đã cộng: +").append(order.getPointsEarned()).append(" điểm");
+                }
+                if (activatedWarranties != null && !activatedWarranties.isEmpty()) {
+                    String imeis = activatedWarranties.stream()
+                            .map(DeviceWarranty::getImei)
+                            .reduce((a, b) -> a + ", " + b)
+                            .orElse("");
+                    body.append("\n• Bảo hành điện tử 12 tháng đã kích hoạt — IMEI: ").append(imeis);
+                }
+                body.append("\nBạn đã có thể tải Hóa đơn PDF và viết đánh giá sản phẩm trong mục Đơn hàng của tôi.");
+            }
+            case CANCELLED -> body.append("Đơn hàng #").append(order.getOrderCode())
+                    .append(" đã được cập nhật sang trạng thái Đã hủy.\n")
+                    .append("• Điểm thưởng và mã giảm giá đã sử dụng (nếu có) đã được hoàn trả tự động về tài khoản của bạn.\n")
+                    .append("Nếu cần hỗ trợ đặt lại hoặc có thắc mắc, bạn hãy nhắn trực tiếp tại khung chat này nhé!");
+            default -> body.append("Đơn hàng #").append(order.getOrderCode())
+                    .append(" vừa được cập nhật trạng thái sang: ").append(newStatus.name()).append(".");
+        }
+
+        OrderItem primaryItem = (order.getItems() != null && !order.getItems().isEmpty())
+                ? order.getItems().get(0) : null;
+
+        ChatSendRequest req = new ChatSendRequest();
+        req.setRoomId(roomId);
+        req.setSenderRole("ADMIN");
+        req.setSenderName("Cập nhật đơn hàng · PhoneHub");
+        req.setContent(body.toString());
+        if (primaryItem != null && !"ACCESSORY".equalsIgnoreCase(primaryItem.getItemType())) {
+            req.setProductId(primaryItem.getProductId());
+            req.setProductName(primaryItem.getProductName());
+            req.setProductThumbnail(primaryItem.getProductThumbnail());
+            req.setProductPrice(primaryItem.getUnitPrice());
+        }
+        return sendMessage(req);
+    }
+
+    private String formatVnd(BigDecimal amount) {
+        if (amount == null) return "0₫";
+        NumberFormat nf = NumberFormat.getInstance(new Locale("vi", "VN"));
+        return nf.format(amount) + "₫";
     }
 
     @Transactional(readOnly = true)

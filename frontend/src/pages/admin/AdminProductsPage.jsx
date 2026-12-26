@@ -25,8 +25,8 @@ import ProductImage from '../../components/ProductImage';
 import ImageUploader from '../../components/ImageUploader';
 import { CATEGORY_MAP, formatVND, getApiErrorMessage } from '../../utils/format';
 
-const PHONE_BRANDS = ['Apple', 'Samsung', 'Xiaomi', 'OPPO', 'Realme', 'Vivo', 'OnePlus'];
-const ACCESSORY_BRANDS = ['Anker', 'Baseus', 'Ugreen', 'Spigen', 'Belkin', 'Apple', 'Samsung', 'Xiaomi'];
+const DEFAULT_PHONE_BRANDS = ['Apple', 'Samsung', 'Xiaomi', 'OPPO', 'Realme', 'Vivo', 'OnePlus'];
+const DEFAULT_ACCESSORY_BRANDS = ['Anker', 'Baseus', 'Ugreen', 'Spigen', 'Belkin', 'Apple', 'Samsung', 'Xiaomi'];
 
 const ACCESSORY_CATEGORIES = [
   { key: 'CASE', label: 'Ốp lưng' },
@@ -95,6 +95,8 @@ export default function AdminProductsPage() {
   const toast = useToast();
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [phoneBrands, setPhoneBrands] = useState(DEFAULT_PHONE_BRANDS);
+  const [accessoryBrands, setAccessoryBrands] = useState(DEFAULT_ACCESSORY_BRANDS);
 
   const [typeTab, setTypeTab] = useState('ALL'); // ALL | PHONE | ACCESSORY
   const [subCategory, setSubCategory] = useState('');
@@ -138,6 +140,24 @@ export default function AdminProductsPage() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    axiosClient
+      .get('/brands')
+      .then((res) => {
+        const list = res.data || [];
+        if (list.length === 0) return;
+        const pList = list
+          .filter((b) => b.type === 'PHONE' || b.type === 'BOTH')
+          .map((b) => b.name);
+        const aList = list
+          .filter((b) => b.type === 'ACCESSORY' || b.type === 'BOTH')
+          .map((b) => b.name);
+        if (pList.length > 0) setPhoneBrands(pList);
+        if (aList.length > 0) setAccessoryBrands(aList);
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     fetchProducts();
@@ -363,12 +383,15 @@ export default function AdminProductsPage() {
 
   const availableFilterBrands =
     typeTab === 'PHONE'
-      ? PHONE_BRANDS
+      ? phoneBrands
       : typeTab === 'ACCESSORY'
-      ? ACCESSORY_BRANDS
-      : Array.from(new Set([...PHONE_BRANDS, ...ACCESSORY_BRANDS]));
+      ? accessoryBrands
+      : Array.from(new Set([...phoneBrands, ...accessoryBrands]));
 
-  const modalBrands = form.productType === 'ACCESSORY' ? ACCESSORY_BRANDS : PHONE_BRANDS;
+  const modalBrands = useMemo(() => {
+    const base = form.productType === 'ACCESSORY' ? accessoryBrands : phoneBrands;
+    return form.brand && !base.includes(form.brand) ? [form.brand, ...base] : base;
+  }, [form.productType, form.brand, phoneBrands, accessoryBrands]);
 
   return (
     <div className="space-y-5">

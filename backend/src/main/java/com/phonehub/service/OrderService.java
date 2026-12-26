@@ -40,6 +40,7 @@ public class OrderService {
     private final WarrantyService warrantyService;
     private final InvoicePdfService invoicePdfService;
     private final ActivityLogService activityLogService;
+    private final ChatService chatService;
     private final Random random = new Random();
 
     public OrderService(
@@ -55,7 +56,7 @@ public class OrderService {
             InvoicePdfService invoicePdfService
     ) {
         this(orderRepository, productRepository, accessoryRepository, voucherRepository,
-                userRepository, userService, voucherService, accessoryService, warrantyService, invoicePdfService, null);
+                userRepository, userService, voucherService, accessoryService, warrantyService, invoicePdfService, null, null);
     }
 
     @Autowired
@@ -70,7 +71,8 @@ public class OrderService {
             AccessoryService accessoryService,
             WarrantyService warrantyService,
             InvoicePdfService invoicePdfService,
-            ActivityLogService activityLogService
+            ActivityLogService activityLogService,
+            ChatService chatService
     ) {
         this.orderRepository = orderRepository;
         this.productRepository = productRepository;
@@ -83,6 +85,7 @@ public class OrderService {
         this.warrantyService = warrantyService;
         this.invoicePdfService = invoicePdfService;
         this.activityLogService = activityLogService;
+        this.chatService = chatService;
     }
 
     @Transactional
@@ -343,11 +346,22 @@ public class OrderService {
             }
 
             // 2. Auto-assign IMEI & activate 12-month electronic warranty
-            warrantyService.activateWarrantyForOrder(order);
+            List<DeviceWarranty> activatedWarranties = warrantyService.activateWarrantyForOrder(order);
+            order.setStatus(newStatus);
+            Order saved = orderRepository.save(order);
+            logOrderStatusChange(saved, oldStatus, newStatus);
+            notifyCustomerOrderStatus(saved, oldStatus, newStatus, activatedWarranties);
+            return toDto(saved);
         }
 
         order.setStatus(newStatus);
         Order saved = orderRepository.save(order);
+        logOrderStatusChange(saved, oldStatus, newStatus);
+        notifyCustomerOrderStatus(saved, oldStatus, newStatus, List.of());
+        return toDto(saved);
+    }
+
+    private void logOrderStatusChange(Order saved, OrderStatus oldStatus, OrderStatus newStatus) {
         if (activityLogService != null) {
             activityLogService.logCurrent(
                     "UPDATE_ORDER_STATUS",
@@ -357,7 +371,21 @@ public class OrderService {
                     "Khách hàng: " + saved.getShippingName() + " | Tổng tiền: " + saved.getTotalAmount()
             );
         }
-        return toDto(saved);
+    }
+
+    private void notifyCustomerOrderStatus(
+            Order saved,
+            OrderStatus oldStatus,
+            OrderStatus newStatus,
+            List<DeviceWarranty> warranties
+    ) {
+        if (chatService != null) {
+            try {
+                chatService.sendOrderStatusNotification(saved, oldStatus, newStatus, warranties);
+            } catch (Exception ignored) {
+                // Never rollback order status update if chat broadcast fails
+            }
+        }
     }
 
     @Transactional

@@ -47,13 +47,17 @@ public class ProductController {
     }
 
     @GetMapping("/flash-sale")
-    public ResponseEntity<List<ProductDto>> getFlashSaleProducts() {
-        return ResponseEntity.ok(productService.getFlashSaleProducts());
+    public ResponseEntity<List<ProductDto>> getFlashSaleProducts(
+            @RequestParam(required = false) String category
+    ) {
+        return ResponseEntity.ok(productService.getFlashSaleProducts(category));
     }
 
     @GetMapping("/featured")
-    public ResponseEntity<List<ProductDto>> getFeaturedProducts() {
-        return ResponseEntity.ok(productService.getFeaturedProducts());
+    public ResponseEntity<List<ProductDto>> getFeaturedProducts(
+            @RequestParam(required = false) String category
+    ) {
+        return ResponseEntity.ok(productService.getFeaturedProducts(category));
     }
 
     @GetMapping("/brands")

@@ -37,6 +37,7 @@ public class AdvancedDataInitializer implements CommandLineRunner {
     private final UserRepository userRepository;
     private final CannedResponseRepository cannedResponseRepository;
     private final ActivityLogRepository activityLogRepository;
+    private final BrandRepository brandRepository;
     private final WarrantyService warrantyService;
     private final ImageSeedService imageSeedService;
     private final JdbcTemplate jdbcTemplate;
@@ -52,6 +53,7 @@ public class AdvancedDataInitializer implements CommandLineRunner {
             UserRepository userRepository,
             CannedResponseRepository cannedResponseRepository,
             ActivityLogRepository activityLogRepository,
+            BrandRepository brandRepository,
             WarrantyService warrantyService,
             ImageSeedService imageSeedService,
             JdbcTemplate jdbcTemplate
@@ -66,6 +68,7 @@ public class AdvancedDataInitializer implements CommandLineRunner {
         this.userRepository = userRepository;
         this.cannedResponseRepository = cannedResponseRepository;
         this.activityLogRepository = activityLogRepository;
+        this.brandRepository = brandRepository;
         this.warrantyService = warrantyService;
         this.imageSeedService = imageSeedService;
         this.jdbcTemplate = jdbcTemplate;
@@ -74,6 +77,7 @@ public class AdvancedDataInitializer implements CommandLineRunner {
     @Override
     public void run(String... args) {
         backfillNullUpgradeColumns();
+        seedBrands();
         seedStandaloneAccessoryProducts();
         seedBranchesAndStocks();
         seedAccessories();
@@ -111,6 +115,33 @@ public class AdvancedDataInitializer implements CommandLineRunner {
             } catch (Exception ignored) {
                 // Ignore if table/column does not exist yet
             }
+        }
+    }
+
+    private void seedBrands() {
+        List<Brand> defaults = List.of(
+                new Brand("Apple", "apple", Brand.BrandType.BOTH, "Hệ sinh thái iPhone Titan & Phụ kiện MagSafe chính hãng", 1),
+                new Brand("Samsung", "samsung", Brand.BrandType.BOTH, "Galaxy AI Flagship, dòng gập Z & Sạc siêu nhanh 45W", 2),
+                new Brand("Xiaomi", "xiaomi", Brand.BrandType.BOTH, "Nhiếp ảnh Leica, cấu hình bốc & sạc nhanh HyperCharge", 3),
+                new Brand("OPPO", "oppo", Brand.BrandType.PHONE, "Chuyên gia chân dung AI & sạc nhanh SuperVOOC", 4),
+                new Brand("Realme", "realme", Brand.BrandType.PHONE, "Flagship Killer hiệu năng vượt trội tầm giá", 5),
+                new Brand("Vivo", "vivo", Brand.BrandType.PHONE, "Ống kính ZEISS APO tele & thiết kế mỏng nhẹ", 6),
+                new Brand("OnePlus", "oneplus", Brand.BrandType.PHONE, "Mượt mà OxygenOS & sạc siêu tốc", 7),
+                new Brand("Anker", "anker", Brand.BrandType.ACCESSORY, "Củ sạc GaNPrime, pin dự phòng Qi2 & cáp bền bỉ chuẩn Mỹ", 8),
+                new Brand("Baseus", "baseus", Brand.BrandType.ACCESSORY, "Pin dự phòng 65W, cáp bọc dù 100W & tai nghe chống ồn ANC", 9),
+                new Brand("Ugreen", "ugreen", Brand.BrandType.ACCESSORY, "Củ sạc Nexode Pro 100W & pin dự phòng 130W màn TFT", 10),
+                new Brand("Spigen", "spigen", Brand.BrandType.ACCESSORY, "Ốp lưng chống sốc chuẩn quân đội Mỹ & vòng hít MagFit", 11),
+                new Brand("Belkin", "belkin", Brand.BrandType.ACCESSORY, "Kính cường lực UltraGlass 2 & phụ kiện chứng nhận Apple MFi", 12)
+        );
+        int inserted = 0;
+        for (Brand b : defaults) {
+            if (!brandRepository.existsByNameIgnoreCase(b.getName())) {
+                brandRepository.save(b);
+                inserted++;
+            }
+        }
+        if (inserted > 0) {
+            log.info("Seeded {} managed brands (phones & accessories).", inserted);
         }
     }
 

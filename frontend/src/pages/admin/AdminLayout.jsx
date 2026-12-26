@@ -9,6 +9,7 @@ import {
   MessageSquare,
   Boxes,
   History,
+  Tag,
   Store,
   LogOut,
   Menu,
@@ -29,6 +30,7 @@ const PAGE_TITLES = {
   '/admin/inventory': 'Quản lý tồn kho',
   '/admin/chat': 'Hỗ trợ khách hàng',
   '/admin/products': 'Danh mục sản phẩm',
+  '/admin/brands': 'Quản lý thương hiệu',
   '/admin/activity-logs': 'Nhật ký hoạt động',
 };
 
@@ -106,6 +108,7 @@ export default function AdminLayout() {
 
   const managementNav = [
     { to: '/admin/products', end: false, icon: Package, label: 'Sản phẩm' },
+    { to: '/admin/brands', end: false, icon: Tag, label: 'Thương hiệu' },
     { to: '/admin/activity-logs', end: false, icon: History, label: 'Nhật ký hoạt động' },
   ];
 

@@ -13,6 +13,9 @@ const ACTION_LABELS = {
   UPDATE_INVENTORY: { label: 'Cập nhật kho', cls: 'bg-amber-50 text-amber-800 border-amber-200' },
   UPDATE_ORDER_STATUS: { label: 'Cập nhật đơn', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
   BULK_ORDER_STATUS: { label: 'Hàng loạt đơn', cls: 'bg-indigo-50 text-indigo-800 border-indigo-200' },
+  CREATE_BRAND: { label: 'Thêm hãng', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+  UPDATE_BRAND: { label: 'Sửa hãng', cls: 'bg-blue-50 text-blue-700 border-blue-200' },
+  DELETE_BRAND: { label: 'Xóa hãng', cls: 'bg-red-50 text-red-700 border-red-200' },
   MANAGE_CANNED_RESPONSE: { label: 'Tin nhắn mẫu', cls: 'bg-slate-100 text-slate-700 border-slate-200' },
   SYSTEM_INIT: { label: 'Hệ thống', cls: 'bg-slate-100 text-slate-600 border-slate-200' },
 };

@@ -15,6 +15,7 @@ import {
   BadgePercent,
   Repeat2,
   PlugZap,
+  Smartphone,
 } from 'lucide-react';
 import axiosClient from '../api/axiosClient';
 import ProductCard from '../components/ProductCard';
@@ -23,6 +24,7 @@ import { HeroBentoSkeleton, ProductCardSkeleton } from '../components/Skeletons'
 import {
   ACCESSORY_CATEGORIES,
   BRANDS_LIST,
+  BRAND_STYLES,
   formatVND,
   getApiErrorMessage,
 } from '../utils/format';
@@ -96,8 +98,9 @@ const TRUST_ITEMS = [
 export default function HomePage() {
   const [slideIdx, setSlideIdx] = useState(0);
   const [flashSale, setFlashSale] = useState([]);
-  const [featured, setFeatured] = useState([]);
-  const [accessories, setAccessories] = useState([]);
+  const [featuredPhones, setFeaturedPhones] = useState([]);
+  const [featuredAccessories, setFeaturedAccessories] = useState([]);
+  const [phoneBrands, setPhoneBrands] = useState(BRANDS_LIST);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [countdown, setCountdown] = useState({ hours: 3, minutes: 45, seconds: 20 });
@@ -127,15 +130,29 @@ export default function HomePage() {
       setLoading(true);
       setError('');
       try {
-        const [flashRes, featRes, accRes] = await Promise.all([
-          axiosClient.get('/products/flash-sale'),
-          axiosClient.get('/products/featured'),
-          axiosClient.get('/products', { params: { category: 'ACCESSORY', size: 4, sortBy: 'popular' } }),
+        const [flashRes, featPhonesRes, featAccRes, brandsRes] = await Promise.all([
+          axiosClient.get('/products/flash-sale', { params: { category: 'PHONE' } }),
+          axiosClient.get('/products/featured', { params: { category: 'PHONE' } }),
+          axiosClient.get('/products/featured', { params: { category: 'ACCESSORY' } }),
+          axiosClient.get('/brands', { params: { type: 'PHONE' } }).catch(() => ({ data: [] })),
         ]);
         if (mounted) {
           setFlashSale(flashRes.data || []);
-          setFeatured(featRes.data || []);
-          setAccessories(accRes.data?.content || []);
+          setFeaturedPhones(featPhonesRes.data || []);
+          setFeaturedAccessories(featAccRes.data || []);
+          const apiBrands = brandsRes.data || [];
+          if (apiBrands.length > 0) {
+            setPhoneBrands(
+              apiBrands.slice(0, 6).map((b) => ({
+                name: b.name,
+                tagline:
+                  b.tagline ||
+                  BRAND_STYLES[b.name]?.tagline ||
+                  `Điện thoại ${b.name} chính hãng`,
+                accent: BRAND_STYLES[b.name]?.accent || 'from-[#2563EB] to-indigo-600',
+              }))
+            );
+          }
         }
       } catch (err) {
         if (mounted) setError(getApiErrorMessage(err));
@@ -150,22 +167,24 @@ export default function HomePage() {
   }, []);
 
   const currentSlide = HERO_SLIDES[slideIdx];
-  const allLoadedProducts = [...flashSale, ...featured];
+  const allLoadedPhones = [...flashSale, ...featuredPhones];
   const slideProduct =
-    allLoadedProducts.find(
+    allLoadedPhones.find(
       (p) => p.brand?.toLowerCase() === currentSlide.matchBrand?.toLowerCase()
     ) ||
-    allLoadedProducts[slideIdx] ||
-    allLoadedProducts[0];
+    allLoadedPhones[slideIdx] ||
+    allLoadedPhones[0];
   const slideImage = slideProduct?.thumbnail || '';
   const slidePriceText = slideProduct
     ? `Chỉ từ ${formatVND(slideProduct.price)}`
     : currentSlide.priceText;
 
-  // Dynamic products for right-side Bento promo cards
-  const hotDealProduct = flashSale[0] || featured[0];
+  // Dynamic smartphone products for right-side Bento promo cards (strictly phones!)
+  const hotDealProduct = flashSale[0] || featuredPhones[0];
   const flagshipPromoProduct =
-    featured.find((p) => p.id !== hotDealProduct?.id) || featured[1] || featured[0];
+    featuredPhones.find((p) => p.id !== hotDealProduct?.id) ||
+    featuredPhones[1] ||
+    featuredPhones[0];
 
   const pad = (n) => String(n).padStart(2, '0');
 
@@ -173,7 +192,7 @@ export default function HomePage() {
     <div className="space-y-12 pb-10 animate-fade-in-up">
       {/* HERO SECTION - MODERN BENTO GRID */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
-        {loading && allLoadedProducts.length === 0 ? (
+        {loading && allLoadedPhones.length === 0 ? (
           <HeroBentoSkeleton />
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
@@ -368,7 +387,7 @@ export default function HomePage() {
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
-          {BRANDS_LIST.map((b) => (
+          {phoneBrands.map((b) => (
             <Link
               key={b.name}
               to={`/products?brand=${encodeURIComponent(b.name)}`}
@@ -450,28 +469,28 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* FEATURED PRODUCTS */}
+      {/* FEATURED PHONES (DEDICATED FLAGSHIP SPOTLIGHT) */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between gap-3 mb-6">
           <div className="flex items-center gap-3">
             <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-blue-50 to-indigo-100 text-[#2563EB] flex items-center justify-center border border-blue-200/70">
-              <Award className="w-5 h-5" />
+              <Smartphone className="w-5 h-5" />
             </div>
             <div>
               <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900">
-                Sản phẩm nổi bật
+                Điện thoại nổi bật
               </h2>
               <p className="text-xs sm:text-sm text-slate-500">
-                Những mẫu flagship được săn đón nhiều nhất tại PhoneHub
+                Những mẫu smartphone flagship được săn đón nhiều nhất tại PhoneHub
               </p>
             </div>
           </div>
 
           <Link
-            to="/products"
+            to="/products?category=PHONE&sortBy=popular"
             className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white hover:bg-[#2563EB] text-[#2563EB] hover:text-white border border-blue-200 text-sm font-bold shadow-sm transition-all shrink-0"
           >
-            Xem thêm
+            Xem tất cả điện thoại
             <ArrowRight className="w-4 h-4" />
           </Link>
         </div>
@@ -479,11 +498,11 @@ export default function HomePage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
           {loading
             ? [1, 2, 3, 4, 5, 6, 7, 8].map((i) => <ProductCardSkeleton key={i} />)
-            : featured.map((product) => <ProductCard key={product.id} product={product} />)}
+            : featuredPhones.map((product) => <ProductCard key={product.id} product={product} />)}
         </div>
       </section>
 
-      {/* ACCESSORIES CATEGORIES & SHOWCASE */}
+      {/* FEATURED ACCESSORIES (SEPARATE SPOTLIGHT) */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-5">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -492,19 +511,19 @@ export default function HomePage() {
             </div>
             <div>
               <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900">
-                Phụ kiện chính hãng
+                Phụ kiện nổi bật
               </h2>
               <p className="text-xs sm:text-sm text-slate-500">
-                Ốp lưng Spigen/Apple, Sạc nhanh Anker/Ugreen/Baseus, Pin dự phòng, Cáp & Cường lực
+                Ốp lưng Spigen/Apple, Sạc nhanh Anker/Ugreen/Baseus, Pin dự phòng, Cáp &amp; Cường lực
               </p>
             </div>
           </div>
 
           <Link
-            to="/products?category=ACCESSORY"
+            to="/products?category=ACCESSORY&sortBy=popular"
             className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white hover:bg-[#F97316] text-[#F97316] hover:text-white border border-orange-200 text-sm font-bold shadow-sm transition-all shrink-0"
           >
-            Xem phụ kiện
+            Xem tất cả phụ kiện
             <ArrowRight className="w-4 h-4" />
           </Link>
         </div>
@@ -525,12 +544,20 @@ export default function HomePage() {
           ))}
         </div>
 
-        {accessories.length > 0 && (
+        {loading ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-            {accessories.map((product) => (
-              <ProductCard key={product.id} product={product} />
+            {[1, 2, 3, 4].map((i) => (
+              <ProductCardSkeleton key={i} />
             ))}
           </div>
+        ) : (
+          featuredAccessories.length > 0 && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+              {featuredAccessories.slice(0, 4).map((product) => (
+                <ProductCard key={product.id} product={product} />
+              ))}
+            </div>
+          )
         )}
       </section>
 

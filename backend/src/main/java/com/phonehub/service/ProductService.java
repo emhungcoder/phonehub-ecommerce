@@ -6,11 +6,13 @@ import com.phonehub.dto.PageResponse;
 import com.phonehub.dto.ProductDto;
 import com.phonehub.dto.ProductRequest;
 import com.phonehub.dto.ProductVariantDto;
+import com.phonehub.entity.Brand;
 import com.phonehub.entity.Product;
 import com.phonehub.entity.ProductImage;
 import com.phonehub.entity.ProductVariant;
 import com.phonehub.exception.BadRequestException;
 import com.phonehub.exception.ResourceNotFoundException;
+import com.phonehub.repository.BrandRepository;
 import com.phonehub.repository.ProductRepository;
 import com.phonehub.repository.ProductSpecifications;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -38,13 +40,23 @@ public class ProductService {
     private final ProductImageService productImageService;
     private final PriceAlertService priceAlertService;
     private final ActivityLogService activityLogService;
+    private final BrandRepository brandRepository;
 
     public ProductService(
             ProductRepository productRepository,
             ProductImageService productImageService,
             PriceAlertService priceAlertService
     ) {
-        this(productRepository, productImageService, priceAlertService, null);
+        this(productRepository, productImageService, priceAlertService, null, null);
+    }
+
+    public ProductService(
+            ProductRepository productRepository,
+            ProductImageService productImageService,
+            PriceAlertService priceAlertService,
+            ActivityLogService activityLogService
+    ) {
+        this(productRepository, productImageService, priceAlertService, activityLogService, null);
     }
 
     @Autowired
@@ -52,12 +64,14 @@ public class ProductService {
             ProductRepository productRepository,
             ProductImageService productImageService,
             PriceAlertService priceAlertService,
-            ActivityLogService activityLogService
+            ActivityLogService activityLogService,
+            BrandRepository brandRepository
     ) {
         this.productRepository = productRepository;
         this.productImageService = productImageService;
         this.priceAlertService = priceAlertService;
         this.activityLogService = activityLogService;
+        this.brandRepository = brandRepository;
     }
 
     @Transactional(readOnly = true)
@@ -110,23 +124,49 @@ public class ProductService {
 
     @Transactional(readOnly = true)
     public List<ProductDto> getFlashSaleProducts() {
-        return productRepository.findTop8ByActiveTrueAndFlashSaleTrueOrderByDiscountPercentDesc()
-                .stream()
-                .map(this::toDto)
-                .toList();
+        return getFlashSaleProducts(null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ProductDto> getFlashSaleProducts(String category) {
+        List<Product> items;
+        if ("PHONE".equalsIgnoreCase(category)) {
+            items = productRepository.findTop8ByActiveTrueAndFlashSaleTrueAndCategoryOrderByDiscountPercentDesc("PHONE");
+        } else if ("ACCESSORY".equalsIgnoreCase(category)) {
+            items = productRepository.findTop8ByActiveTrueAndFlashSaleTrueAndCategoryNotOrderByDiscountPercentDesc("PHONE");
+        } else {
+            items = productRepository.findTop8ByActiveTrueAndFlashSaleTrueOrderByDiscountPercentDesc();
+        }
+        return items.stream().map(this::toDto).toList();
     }
 
     @Transactional(readOnly = true)
     public List<ProductDto> getFeaturedProducts() {
-        return productRepository.findTop8ByActiveTrueAndFeaturedTrueOrderBySoldCountDesc()
-                .stream()
-                .map(this::toDto)
-                .toList();
+        return getFeaturedProducts(null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ProductDto> getFeaturedProducts(String category) {
+        List<Product> items;
+        if ("PHONE".equalsIgnoreCase(category)) {
+            items = productRepository.findTop8ByActiveTrueAndFeaturedTrueAndCategoryOrderBySoldCountDesc("PHONE");
+        } else if ("ACCESSORY".equalsIgnoreCase(category)) {
+            items = productRepository.findTop8ByActiveTrueAndFeaturedTrueAndCategoryNotOrderBySoldCountDesc("PHONE");
+        } else {
+            items = productRepository.findTop8ByActiveTrueAndFeaturedTrueOrderBySoldCountDesc();
+        }
+        return items.stream().map(this::toDto).toList();
     }
 
     @Transactional(readOnly = true)
     public List<String> getBrands() {
-        return productRepository.findDistinctActiveBrands();
+        java.util.LinkedHashSet<String> names = new java.util.LinkedHashSet<>();
+        if (brandRepository != null) {
+            brandRepository.findByActiveTrueOrderBySortOrderAscNameAsc()
+                    .forEach(b -> names.add(b.getName()));
+        }
+        names.addAll(productRepository.findDistinctActiveBrands());
+        return new ArrayList<>(names);
     }
 
     @Transactional(readOnly = true)
@@ -140,10 +180,23 @@ public class ProductService {
             byBrand.computeIfAbsent(p.getBrand().trim(), k -> new ArrayList<>()).add(p);
         }
 
+        java.util.Map<String, Brand> managedByLower = new java.util.LinkedHashMap<>();
+        if (brandRepository != null) {
+            for (Brand b : brandRepository.findByActiveTrueOrderBySortOrderAscNameAsc()) {
+                managedByLower.put(b.getName().toLowerCase(Locale.ROOT), b);
+                boolean exists = byBrand.keySet().stream().anyMatch(k -> k.equalsIgnoreCase(b.getName()));
+                if (!exists) {
+                    byBrand.put(b.getName(), List.of());
+                }
+            }
+        }
+
         return byBrand.entrySet().stream()
                 .map(entry -> {
                     String brandName = entry.getKey();
                     List<Product> list = entry.getValue();
+                    Brand managed = managedByLower.get(brandName.toLowerCase(Locale.ROOT));
+
                     BigDecimal minPrice = list.stream()
                             .map(Product::getPrice)
                             .filter(java.util.Objects::nonNull)
@@ -153,13 +206,17 @@ public class ProductService {
                             .map(p -> p.getCategory() != null ? p.getCategory().toUpperCase(Locale.ROOT) : "PHONE")
                             .distinct()
                             .toList();
-                    boolean hasPhones = categories.contains("PHONE");
-                    boolean hasAccessories = categories.stream().anyMatch(c -> !"PHONE".equals(c));
-                    String sampleThumb = list.stream()
-                            .map(Product::getThumbnail)
-                            .filter(t -> t != null && !t.isBlank())
-                            .findFirst()
-                            .orElse("");
+                    boolean hasPhones = categories.contains("PHONE")
+                            || (list.isEmpty() && managed != null && managed.supportsPhones());
+                    boolean hasAccessories = categories.stream().anyMatch(c -> !"PHONE".equals(c))
+                            || (list.isEmpty() && managed != null && managed.supportsAccessories());
+                    String sampleThumb = (managed != null && managed.getLogoUrl() != null && !managed.getLogoUrl().isBlank())
+                            ? managed.getLogoUrl()
+                            : list.stream()
+                                    .map(Product::getThumbnail)
+                                    .filter(t -> t != null && !t.isBlank())
+                                    .findFirst()
+                                    .orElse("");
                     return new BrandOverviewDto(
                             brandName,
                             list.size(),
@@ -204,7 +261,10 @@ public class ProductService {
         }
 
         List<Product> result = new ArrayList<>(sameBrand);
-        List<Product> fallback = productRepository.findTop8ByActiveTrueAndFeaturedTrueOrderBySoldCountDesc();
+        boolean isPhone = current.getCategory() == null || "PHONE".equalsIgnoreCase(current.getCategory());
+        List<Product> fallback = isPhone
+                ? productRepository.findTop8ByActiveTrueAndFeaturedTrueAndCategoryOrderBySoldCountDesc("PHONE")
+                : productRepository.findTop8ByActiveTrueAndFeaturedTrueAndCategoryNotOrderBySoldCountDesc("PHONE");
         for (Product p : fallback) {
             if (result.size() >= 4) break;
             if (!p.getId().equals(productId) && result.stream().noneMatch(r -> r.getId().equals(p.getId()))) {
