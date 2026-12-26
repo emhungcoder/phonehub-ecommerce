@@ -29,6 +29,9 @@ public class ProductVariant {
     @Column(nullable = false)
     private Integer stock = 10;
 
+    @Version
+    private Long version = 0L;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "product_id", nullable = false)
     private Product product;
@@ -65,6 +68,9 @@ public class ProductVariant {
 
     public Integer getStock() { return stock; }
     public void setStock(Integer stock) { this.stock = stock; }
+
+    public Long getVersion() { return version; }
+    public void setVersion(Long version) { this.version = version; }
 
     public Product getProduct() { return product; }
     public void setProduct(Product product) { this.product = product; }

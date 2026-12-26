@@ -1,9 +1,12 @@
 package com.phonehub.dto;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
@@ -15,6 +18,8 @@ public class ProductRequest {
 
     @NotBlank(message = "Thương hiệu không được để trống")
     private String brand;
+
+    private String category = "PHONE";
 
     @NotNull(message = "Giá bán không được để trống")
     @DecimalMin(value = "0", inclusive = false, message = "Giá bán phải lớn hơn 0")
@@ -28,10 +33,11 @@ public class ProductRequest {
     @Min(value = 0, message = "Tồn kho không được âm")
     private Integer stock;
 
-    @NotBlank(message = "Ảnh đại diện không được để trống")
-    private String thumbnail;
+    @NotEmpty(message = "Vui lòng tải lên ít nhất 1 ảnh sản phẩm")
+    @Size(max = 20, message = "Mỗi sản phẩm tối đa 20 ảnh")
+    @Valid
+    private List<ProductImageRequest> images = new ArrayList<>();
 
-    private List<String> images = new ArrayList<>();
     private String description;
     private String ram;
     private String storage;
@@ -55,6 +61,9 @@ public class ProductRequest {
     public String getBrand() { return brand; }
     public void setBrand(String brand) { this.brand = brand; }
 
+    public String getCategory() { return category; }
+    public void setCategory(String category) { this.category = category; }
+
     public BigDecimal getPrice() { return price; }
     public void setPrice(BigDecimal price) { this.price = price; }
 
@@ -64,11 +73,8 @@ public class ProductRequest {
     public Integer getStock() { return stock; }
     public void setStock(Integer stock) { this.stock = stock; }
 
-    public String getThumbnail() { return thumbnail; }
-    public void setThumbnail(String thumbnail) { this.thumbnail = thumbnail; }
-
-    public List<String> getImages() { return images; }
-    public void setImages(List<String> images) { this.images = images; }
+    public List<ProductImageRequest> getImages() { return images; }
+    public void setImages(List<ProductImageRequest> images) { this.images = images; }
 
     public String getDescription() { return description; }
     public void setDescription(String description) { this.description = description; }

@@ -1,6 +1,8 @@
 package com.phonehub.entity;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.BatchSize;
+
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
@@ -24,6 +26,13 @@ public class Product {
     @Column(nullable = false, length = 80)
     private String brand;
 
+    /**
+     * Danh mục sản phẩm: PHONE, CASE (Ốp lưng), CHARGER (Cục sạc), CABLE (Dây sạc),
+     * POWER_BANK (Pin dự phòng), SCREEN_PROTECTOR (Kính cường lực), AUDIO (Tai nghe).
+     */
+    @Column(nullable = false, length = 40)
+    private String category = "PHONE";
+
     @Column(nullable = false, precision = 15, scale = 0)
     private BigDecimal price;
 
@@ -45,13 +54,17 @@ public class Product {
     @Column(nullable = false)
     private Integer soldCount = 0;
 
+    /**
+     * URL ảnh đại diện (denormalized từ ProductImage.is_thumbnail) để truy vấn danh sách nhanh.
+     * Luôn được đồng bộ qua {@link #syncThumbnail()} - không gán tay.
+     */
     @Column(nullable = false, length = 500)
-    private String thumbnail;
+    private String thumbnail = "";
 
-    @ElementCollection(fetch = FetchType.EAGER)
-    @CollectionTable(name = "product_images", joinColumns = @JoinColumn(name = "product_id"))
-    @Column(name = "image_url", length = 500)
-    private List<String> images = new ArrayList<>();
+    @OneToMany(mappedBy = "product", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    @OrderBy("sortOrder ASC, id ASC")
+    @BatchSize(size = 50)
+    private List<ProductImage> images = new ArrayList<>();
 
     @Column(columnDefinition = "TEXT")
     private String description;
@@ -93,6 +106,9 @@ public class Product {
     @Column(nullable = false)
     private boolean active = true;
 
+    @Version
+    private Long version = 0L;
+
     @OneToMany(mappedBy = "product", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
     private List<ProductVariant> variants = new ArrayList<>();
 
@@ -132,6 +148,26 @@ public class Product {
         this.variants.add(variant);
     }
 
+    public void addImage(ProductImage image) {
+        image.setProduct(this);
+        this.images.add(image);
+    }
+
+    /**
+     * Đảm bảo luôn có đúng 1 ảnh đại diện và cập nhật cột thumbnail.
+     */
+    public void syncThumbnail() {
+        if (images.isEmpty()) {
+            this.thumbnail = "";
+            return;
+        }
+        ProductImage chosen = images.stream().filter(ProductImage::isThumbnail).findFirst().orElse(images.get(0));
+        for (ProductImage img : images) {
+            img.setThumbnail(img == chosen);
+        }
+        this.thumbnail = chosen.getUrl();
+    }
+
     public Product() {}
 
     public Long getId() { return id; }
@@ -145,6 +181,9 @@ public class Product {
 
     public String getBrand() { return brand; }
     public void setBrand(String brand) { this.brand = brand; }
+
+    public String getCategory() { return category; }
+    public void setCategory(String category) { this.category = category; }
 
     public BigDecimal getPrice() { return price; }
     public void setPrice(BigDecimal price) { this.price = price; }
@@ -170,8 +209,7 @@ public class Product {
     public String getThumbnail() { return thumbnail; }
     public void setThumbnail(String thumbnail) { this.thumbnail = thumbnail; }
 
-    public List<String> getImages() { return images; }
-    public void setImages(List<String> images) { this.images = images; }
+    public List<ProductImage> getImages() { return images; }
 
     public String getDescription() { return description; }
     public void setDescription(String description) { this.description = description; }
@@ -211,6 +249,9 @@ public class Product {
 
     public boolean isActive() { return active; }
     public void setActive(boolean active) { this.active = active; }
+
+    public Long getVersion() { return version; }
+    public void setVersion(Long version) { this.version = version; }
 
     public List<ProductVariant> getVariants() { return variants; }
     public void setVariants(List<ProductVariant> variants) { this.variants = variants; }

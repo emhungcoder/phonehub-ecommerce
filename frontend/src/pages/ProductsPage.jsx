@@ -11,17 +11,33 @@ import {
 } from 'lucide-react';
 import axiosClient from '../api/axiosClient';
 import ProductCard from '../components/ProductCard';
+import EmptyState from '../components/EmptyState';
 import { ProductCardSkeleton } from '../components/Skeletons';
-import { getApiErrorMessage } from '../utils/format';
+import { CATEGORY_MAP, getApiErrorMessage } from '../utils/format';
 
-const BRAND_OPTIONS = ['Apple', 'Samsung', 'Xiaomi', 'OPPO', 'Realme', 'Vivo'];
+const DEFAULT_BRAND_OPTIONS = [
+  'Apple', 'Samsung', 'Xiaomi', 'OPPO', 'Realme', 'Vivo',
+  'Anker', 'Baseus', 'Ugreen', 'Spigen', 'Belkin',
+];
+const CATEGORY_OPTIONS = [
+  { key: '', label: 'Tất cả' },
+  { key: 'PHONE', label: 'Điện thoại' },
+  { key: 'ACCESSORY', label: 'Tất cả Phụ kiện' },
+  { key: 'CASE', label: 'Ốp lưng' },
+  { key: 'CHARGER', label: 'Cục sạc' },
+  { key: 'CABLE', label: 'Dây sạc' },
+  { key: 'POWER_BANK', label: 'Pin dự phòng' },
+  { key: 'SCREEN_PROTECTOR', label: 'Kính cường lực' },
+  { key: 'AUDIO', label: 'Tai nghe' },
+];
 const RAM_OPTIONS = ['8GB', '12GB', '16GB'];
 const STORAGE_OPTIONS = ['128GB', '256GB', '512GB', '1TB'];
 const PRICE_RANGES = [
   { label: 'Tất cả mức giá', min: '', max: '' },
-  { label: 'Dưới 10 triệu', min: '', max: '10000000' },
-  { label: '10 - 20 triệu', min: '10000000', max: '20000000' },
-  { label: '20 - 30 triệu', min: '20000000', max: '30000000' },
+  { label: 'Dưới 1 triệu', min: '', max: '1000000' },
+  { label: '1 - 5 triệu', min: '1000000', max: '5000000' },
+  { label: '5 - 15 triệu', min: '5000000', max: '15000000' },
+  { label: '15 - 30 triệu', min: '15000000', max: '30000000' },
   { label: 'Trên 30 triệu', min: '30000000', max: '' },
 ];
 
@@ -29,6 +45,7 @@ export default function ProductsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [products, setProducts] = useState([]);
+  const [brandOptions, setBrandOptions] = useState(DEFAULT_BRAND_OPTIONS);
   const [pageInfo, setPageInfo] = useState({ page: 0, totalPages: 0, totalElements: 0 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -37,6 +54,7 @@ export default function ProductsPage() {
   // Read filters from URL params
   const keyword = searchParams.get('keyword') || '';
   const brand = searchParams.get('brand') || '';
+  const category = searchParams.get('category') || '';
   const minPrice = searchParams.get('minPrice') || '';
   const maxPrice = searchParams.get('maxPrice') || '';
   const ram = searchParams.get('ram') || '';
@@ -46,6 +64,17 @@ export default function ProductsPage() {
   const page = Number(searchParams.get('page') || 0);
 
   const [localKeyword, setLocalKeyword] = useState(keyword);
+
+  useEffect(() => {
+    axiosClient
+      .get('/products/brands')
+      .then((res) => {
+        if (Array.isArray(res.data) && res.data.length > 0) {
+          setBrandOptions(res.data);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     setLocalKeyword(keyword);
@@ -79,11 +108,12 @@ export default function ProductsPage() {
       try {
         const params = {
           page,
-          size: 8,
+          size: 9,
           sortBy,
         };
         if (keyword) params.keyword = keyword;
         if (brand) params.brand = brand;
+        if (category) params.category = category;
         if (minPrice) params.minPrice = minPrice;
         if (maxPrice) params.maxPrice = maxPrice;
         if (ram) params.ram = ram;
@@ -109,9 +139,10 @@ export default function ProductsPage() {
     return () => {
       mounted = false;
     };
-  }, [keyword, brand, minPrice, maxPrice, ram, storage, flashSale, sortBy, page]);
+  }, [keyword, brand, category, minPrice, maxPrice, ram, storage, flashSale, sortBy, page]);
 
-  const hasActiveFilters = Boolean(keyword || brand || minPrice || maxPrice || ram || storage || flashSale);
+  const isAccessoryCategory = Boolean(category && category !== 'PHONE');
+  const hasActiveFilters = Boolean(keyword || brand || category || minPrice || maxPrice || ram || storage || flashSale);
 
   const filterPanelContent = (
     <div className="space-y-6">
@@ -163,13 +194,39 @@ export default function ProductsPage() {
         </button>
       </div>
 
+      {/* Category */}
+      <div>
+        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2.5">
+          Danh mục sản phẩm
+        </h3>
+        <div className="flex flex-wrap gap-1.5">
+          {CATEGORY_OPTIONS.map((c) => {
+            const active = category.toUpperCase() === c.key;
+            return (
+              <button
+                key={c.key || 'ALL'}
+                type="button"
+                onClick={() => updateFilter({ category: c.key, ram: '', storage: '' })}
+                className={`px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-all ${
+                  active
+                    ? 'bg-[#2563EB] text-white border-[#2563EB] shadow-sm'
+                    : 'bg-white text-slate-700 border-slate-200 hover:border-blue-300 hover:text-[#2563EB]'
+                }`}
+              >
+                {c.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       {/* Brand */}
       <div>
         <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2.5">
-          Hãng sản xuất
+          Thương hiệu
         </h3>
         <div className="flex flex-wrap gap-2">
-          {BRAND_OPTIONS.map((b) => {
+          {brandOptions.map((b) => {
             const active = brand.toLowerCase() === b.toLowerCase();
             return (
               <button
@@ -216,57 +273,60 @@ export default function ProductsPage() {
         </div>
       </div>
 
-      {/* RAM */}
-      <div>
-        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2.5">
-          Dung lượng RAM
-        </h3>
-        <div className="flex flex-wrap gap-2">
-          {RAM_OPTIONS.map((r) => {
-            const active = ram.toLowerCase() === r.toLowerCase();
-            return (
-              <button
-                key={r}
-                type="button"
-                onClick={() => updateFilter({ ram: active ? '' : r })}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ${
-                  active
-                    ? 'bg-[#2563EB] text-white border-[#2563EB]'
-                    : 'bg-white text-slate-700 border-slate-200 hover:border-blue-300'
-                }`}
-              >
-                {r}
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      {/* RAM & Storage (only relevant when viewing phones or all) */}
+      {!isAccessoryCategory && (
+        <>
+          <div>
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2.5">
+              Dung lượng RAM
+            </h3>
+            <div className="flex flex-wrap gap-2">
+              {RAM_OPTIONS.map((r) => {
+                const active = ram.toLowerCase() === r.toLowerCase();
+                return (
+                  <button
+                    key={r}
+                    type="button"
+                    onClick={() => updateFilter({ ram: active ? '' : r })}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ${
+                      active
+                        ? 'bg-[#2563EB] text-white border-[#2563EB]'
+                        : 'bg-white text-slate-700 border-slate-200 hover:border-blue-300'
+                    }`}
+                  >
+                    {r}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
-      {/* Storage ROM */}
-      <div>
-        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2.5">
-          Bộ nhớ trong (ROM)
-        </h3>
-        <div className="flex flex-wrap gap-2">
-          {STORAGE_OPTIONS.map((s) => {
-            const active = storage.toLowerCase() === s.toLowerCase();
-            return (
-              <button
-                key={s}
-                type="button"
-                onClick={() => updateFilter({ storage: active ? '' : s })}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ${
-                  active
-                    ? 'bg-[#2563EB] text-white border-[#2563EB]'
-                    : 'bg-white text-slate-700 border-slate-200 hover:border-blue-300'
-                }`}
-              >
-                {s}
-              </button>
-            );
-          })}
-        </div>
-      </div>
+          <div>
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2.5">
+              Bộ nhớ trong (ROM)
+            </h3>
+            <div className="flex flex-wrap gap-2">
+              {STORAGE_OPTIONS.map((s) => {
+                const active = storage.toLowerCase() === s.toLowerCase();
+                return (
+                  <button
+                    key={s}
+                    type="button"
+                    onClick={() => updateFilter({ storage: active ? '' : s })}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ${
+                      active
+                        ? 'bg-[#2563EB] text-white border-[#2563EB]'
+                        : 'bg-white text-slate-700 border-slate-200 hover:border-blue-300'
+                    }`}
+                  >
+                    {s}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </>
+      )}
 
       {hasActiveFilters && (
         <button
@@ -289,11 +349,15 @@ export default function ProductsPage() {
           <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900">
             {flashSale
               ? 'Flash Sale Hôm Nay'
+              : brand && category
+              ? `${CATEGORY_MAP[category.toUpperCase()]?.label || category} ${brand}`
               : brand
-              ? `Điện thoại ${brand}`
+              ? `Sản phẩm thương hiệu ${brand}`
+              : category
+              ? CATEGORY_MAP[category.toUpperCase()]?.label || 'Sản phẩm'
               : keyword
               ? `Kết quả tìm kiếm: "${keyword}"`
-              : 'Tất cả điện thoại'}
+              : 'Tất cả sản phẩm'}
           </h1>
           <p className="text-sm text-slate-500 mt-1">
             Tìm thấy <strong className="text-slate-800">{pageInfo.totalElements}</strong> sản phẩm chính hãng
@@ -331,6 +395,12 @@ export default function ProductsPage() {
       {/* Active filter pills */}
       {hasActiveFilters && (
         <div className="flex flex-wrap items-center gap-2 mb-6">
+          {category && (
+            <FilterChip
+              label={`Danh mục: ${CATEGORY_MAP[category.toUpperCase()]?.label || category}`}
+              onRemove={() => updateFilter({ category: '' })}
+            />
+          )}
           {brand && (
             <FilterChip label={`Hãng: ${brand}`} onRemove={() => updateFilter({ brand: '' })} />
           )}
@@ -388,24 +458,15 @@ export default function ProductsPage() {
               ))}
             </div>
           ) : products.length === 0 ? (
-            <div className="bg-white rounded-3xl border border-slate-200 p-12 text-center space-y-4">
-              <div className="w-16 h-16 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
-                <Search className="w-8 h-8" />
-              </div>
-              <h3 className="text-lg font-bold text-slate-900">
-                Không tìm thấy điện thoại phù hợp
-              </h3>
-              <p className="text-sm text-slate-500 max-w-md mx-auto">
-                Thử điều chỉnh khoảng giá, bộ nhớ hoặc xóa bớt tiêu chí lọc để xem thêm nhiều sản phẩm khác.
-              </p>
-              <button
-                onClick={resetAllFilters}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-bold transition-colors"
-              >
-                <RotateCcw className="w-4 h-4" />
-                Xem tất cả sản phẩm
-              </button>
-            </div>
+            <EmptyState
+              icon={Search}
+              title="Không tìm thấy điện thoại phù hợp"
+              description="Thử điều chỉnh khoảng giá, dung lượng RAM/ROM hoặc xóa bớt bộ lọc để xem thêm nhiều mẫu điện thoại chính hãng khác."
+              actionLabel="Xem tất cả sản phẩm"
+              onAction={resetAllFilters}
+              secondaryLabel="Săn Flash Sale"
+              secondaryTo="/products?flashSale=true"
+            />
           ) : (
             <>
               <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">

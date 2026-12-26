@@ -28,4 +28,11 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
 
     @Query("SELECT COALESCE(SUM(o.totalAmount), 0) FROM Order o WHERE o.status <> :cancelledStatus")
     BigDecimal sumTotalRevenueExcludingStatus(@Param("cancelledStatus") OrderStatus cancelledStatus);
+
+    @Query("SELECT o.id FROM Order o JOIN o.items i WHERE o.user.id = :userId AND o.status = :status AND i.productId = :productId ORDER BY o.createdAt DESC")
+    List<Long> findOrderIdsByUserAndStatusAndProduct(
+            @Param("userId") Long userId,
+            @Param("status") OrderStatus status,
+            @Param("productId") Long productId
+    );
 }

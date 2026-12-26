@@ -1,29 +1,92 @@
-import { useState } from 'react';
-import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useState } from 'react';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Client } from '@stomp/stompjs';
+import SockJS from 'sockjs-client';
 import {
   LayoutDashboard,
   Smartphone,
   ShoppingBag,
+  MessageSquare,
   Store,
   LogOut,
   Menu,
   X,
   ShieldCheck,
+  Bell,
 } from 'lucide-react';
+import axiosClient from '../../api/axiosClient';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
+import { BACKEND_ORIGIN } from '../../utils/format';
+import { playMessagePing } from '../../utils/sound';
 
 const NAV_ITEMS = [
   { to: '/admin', end: true, icon: LayoutDashboard, label: 'Tổng quan' },
   { to: '/admin/products', end: false, icon: Smartphone, label: 'Quản lý sản phẩm' },
   { to: '/admin/orders', end: false, icon: ShoppingBag, label: 'Quản lý đơn hàng' },
+  { to: '/admin/chat', end: false, icon: MessageSquare, label: 'Chat khách hàng', isChat: true },
 ];
 
 export default function AdminLayout() {
   const { user, logout } = useAuth();
   const toast = useToast();
   const navigate = useNavigate();
+  const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [unreadChatCount, setUnreadChatCount] = useState(0);
+
+  const fetchUnreadCount = useCallback(async () => {
+    try {
+      const res = await axiosClient.get('/admin/chats/rooms');
+      const total = (res.data || []).reduce((sum, r) => sum + Number(r.unreadCount || 0), 0);
+      setUnreadChatCount(total);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchUnreadCount();
+
+    const handleSync = () => fetchUnreadCount();
+    window.addEventListener('phonehub:admin-chat-updated', handleSync);
+
+    // Subscribe globally in Admin Portal so Admin sees red dot + toast on ANY admin tab!
+    const client = new Client({
+      webSocketFactory: () => new SockJS(`${BACKEND_ORIGIN}/ws`),
+      reconnectDelay: 5000,
+      onConnect: () => {
+        client.subscribe('/topic/admin/chats', (frame) => {
+          try {
+            const msg = JSON.parse(frame.body);
+            if (msg.senderRole === 'CUSTOMER') {
+              playMessagePing();
+              fetchUnreadCount();
+              const preview =
+                msg.content && msg.content.length > 55
+                  ? `${msg.content.slice(0, 55)}...`
+                  : msg.content || 'Tin nhắn mới';
+              toast.info(`Tin nhắn mới từ ${msg.senderName || 'Khách hàng'}: "${preview}"`);
+            }
+          } catch {
+            // ignore
+          }
+        });
+      },
+    });
+    client.activate();
+
+    return () => {
+      window.removeEventListener('phonehub:admin-chat-updated', handleSync);
+      client.deactivate();
+    };
+  }, [fetchUnreadCount]);
+
+  useEffect(() => {
+    if (location.pathname === '/admin/chat') {
+      fetchUnreadCount();
+    }
+  }, [location.pathname, fetchUnreadCount]);
 
   const handleLogout = () => {
     logout();
@@ -50,6 +113,7 @@ export default function AdminLayout() {
       <nav className="flex-1 p-3.5 space-y-1">
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
+          const showBadge = item.isChat && unreadChatCount > 0;
           return (
             <NavLink
               key={item.to}
@@ -57,15 +121,28 @@ export default function AdminLayout() {
               end={item.end}
               onClick={() => setSidebarOpen(false)}
               className={({ isActive }) =>
-                `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-bold transition-all ${
+                `flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl text-sm font-bold transition-all ${
                   isActive
                     ? 'bg-[#2563EB] text-white shadow-md shadow-blue-500/20'
                     : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                 }`
               }
             >
-              <Icon className="w-4 h-4" />
-              {item.label}
+              <span className="flex items-center gap-3">
+                <span className="relative">
+                  <Icon className="w-4 h-4" />
+                  {showBadge && (
+                    <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-[#EF4444] ring-2 ring-white animate-pulse" />
+                  )}
+                </span>
+                {item.label}
+              </span>
+
+              {showBadge && (
+                <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-[#EF4444] text-white text-[11px] font-extrabold flex items-center justify-center shadow-sm">
+                  {unreadChatCount > 99 ? '99+' : unreadChatCount}
+                </span>
+              )}
             </NavLink>
           );
         })}
@@ -124,9 +201,12 @@ export default function AdminLayout() {
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
-              className="lg:hidden p-2 rounded-xl text-slate-600 hover:bg-slate-100"
+              className="lg:hidden relative p-2 rounded-xl text-slate-600 hover:bg-slate-100"
             >
               <Menu className="w-5 h-5" />
+              {unreadChatCount > 0 && (
+                <span className="absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-[#EF4444] ring-2 ring-white animate-pulse" />
+              )}
             </button>
             <h2 className="text-sm sm:text-base font-extrabold text-slate-800">
               Hệ thống quản trị PhoneHub
@@ -134,6 +214,23 @@ export default function AdminLayout() {
           </div>
 
           <div className="flex items-center gap-3">
+            {/* Quick Notification Bell for Customer Messages */}
+            <Link
+              to="/admin/chat"
+              title="Tin nhắn khách hàng"
+              className="relative p-2 rounded-xl text-slate-600 hover:bg-blue-50 hover:text-[#2563EB] transition-colors"
+            >
+              <Bell className="w-5 h-5" />
+              {unreadChatCount > 0 && (
+                <span className="absolute top-1 right-1 flex items-center justify-center">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#EF4444] opacity-75" />
+                  <span className="relative min-w-[18px] h-[18px] px-1 rounded-full bg-[#EF4444] text-white text-[10px] font-extrabold flex items-center justify-center ring-2 ring-white">
+                    {unreadChatCount > 9 ? '9+' : unreadChatCount}
+                  </span>
+                </span>
+              )}
+            </Link>
+
             <div className="text-right hidden sm:block">
               <p className="text-xs font-bold text-slate-800">{user?.fullName}</p>
               <p className="text-[11px] text-slate-500">{user?.email}</p>

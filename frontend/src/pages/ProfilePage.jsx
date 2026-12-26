@@ -1,10 +1,26 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { User, Phone, MapPin, Lock, Eye, EyeOff, Save, Package, Shield, Loader2 } from 'lucide-react';
+import {
+  User,
+  Phone,
+  MapPin,
+  Lock,
+  Eye,
+  EyeOff,
+  Save,
+  Package,
+  Shield,
+  Loader2,
+  Award,
+  Store,
+  BellRing,
+  Trash2,
+  XCircle,
+} from 'lucide-react';
 import axiosClient from '../api/axiosClient';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { getApiErrorMessage } from '../utils/format';
+import { formatDateTime, formatVND, getApiErrorMessage } from '../utils/format';
 
 export default function ProfilePage() {
   const { user, isAdmin, updateLocalUser } = useAuth();
@@ -24,6 +40,20 @@ export default function ProfilePage() {
   });
   const [showPwd, setShowPwd] = useState(false);
   const [savingPwd, setSavingPwd] = useState(false);
+
+  const [reservations, setReservations] = useState([]);
+  const [alerts, setAlerts] = useState([]);
+
+  useEffect(() => {
+    axiosClient
+      .get('/reservations/my')
+      .then((res) => setReservations(res.data || []))
+      .catch(() => {});
+    axiosClient
+      .get('/price-alerts/my')
+      .then((res) => setAlerts(res.data || []))
+      .catch(() => {});
+  }, []);
 
   const handleSaveProfile = async (e) => {
     e.preventDefault();
@@ -64,48 +94,210 @@ export default function ProfilePage() {
     }
   };
 
+  const handleCancelReservation = async (id) => {
+    try {
+      const res = await axiosClient.patch(`/reservations/${id}/cancel`);
+      setReservations((prev) => prev.map((r) => (r.id === id ? res.data : r)));
+      toast.success('Đã hủy phiếu giữ hàng và hoàn tồn kho chi nhánh');
+    } catch (err) {
+      toast.error(getApiErrorMessage(err));
+    }
+  };
+
+  const handleDeleteAlert = async (id) => {
+    try {
+      await axiosClient.delete(`/price-alerts/${id}`);
+      setAlerts((prev) => prev.filter((a) => a.id !== id));
+      toast.info('Đã xóa đăng ký cảnh báo giá');
+    } catch (err) {
+      toast.error(getApiErrorMessage(err));
+    }
+  };
+
+  const spent = Number(user?.totalSpent || 0);
+  const nextGoal = spent < 15_000_000 ? 15_000_000 : 50_000_000;
+  const tierProgress = Math.min(100, Math.round((spent / nextGoal) * 100));
+
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-7">
-      {/* Header Profile Card */}
-      <div className="bg-gradient-to-r from-[#2563EB] to-indigo-600 rounded-3xl p-6 sm:p-8 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-5 shadow-lg">
-        <div className="flex items-center gap-4">
-          <div className="w-16 h-16 rounded-2xl bg-white/20 backdrop-blur-sm border border-white/30 flex items-center justify-center text-2xl font-extrabold">
-            {user?.fullName?.charAt(0)?.toUpperCase() || 'U'}
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-7 animate-fade-in-up">
+      {/* Header Profile & Loyalty Membership Card */}
+      <div className="bg-gradient-to-br from-[#1E3A8A] via-[#2563EB] to-indigo-600 rounded-3xl p-6 sm:p-8 text-white shadow-xl space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+          <div className="flex items-center gap-4">
+            <div className="w-16 h-16 rounded-2xl bg-white/20 backdrop-blur-sm border border-white/30 flex items-center justify-center text-2xl font-extrabold">
+              {user?.fullName?.charAt(0)?.toUpperCase() || 'U'}
+            </div>
+            <div>
+              <h1 className="text-xl sm:text-2xl font-extrabold">{user?.fullName}</h1>
+              <p className="text-sm text-blue-100">{user?.email}</p>
+              <div className="flex flex-wrap items-center gap-2 mt-1.5">
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-400/20 border border-amber-300/40 text-amber-200 text-xs font-extrabold">
+                  <Award className="w-3.5 h-3.5" />
+                  Thành viên hạng {user?.membershipTierName || 'Bạc'}
+                </span>
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/15 text-xs font-bold">
+                  <Shield className="w-3 h-3" />
+                  {isAdmin ? 'Quản trị viên' : 'Khách hàng'}
+                </span>
+              </div>
+            </div>
           </div>
-          <div>
-            <h1 className="text-xl sm:text-2xl font-extrabold">{user?.fullName}</h1>
-            <p className="text-sm text-blue-100">{user?.email}</p>
-            <span className="inline-flex items-center gap-1 mt-1.5 px-2.5 py-0.5 rounded-full bg-white/15 text-xs font-bold">
-              <Shield className="w-3 h-3" />
-              {isAdmin ? 'Quản trị viên (ROLE_ADMIN)' : 'Thành viên (ROLE_USER)'}
-            </span>
+
+          <div className="flex flex-wrap gap-2.5">
+            <Link
+              to="/orders"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white text-[#2563EB] font-bold text-sm shadow-sm hover:bg-blue-50 transition-colors"
+            >
+              <Package className="w-4 h-4" />
+              Đơn hàng của tôi
+            </Link>
+            {isAdmin && (
+              <Link
+                to="/admin"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-white font-bold text-sm shadow-sm transition-colors"
+              >
+                Trang Quản trị
+              </Link>
+            )}
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-2.5">
-          <Link
-            to="/orders"
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white text-[#2563EB] font-bold text-sm shadow-sm hover:bg-blue-50 transition-colors"
-          >
-            <Package className="w-4 h-4" />
-            Đơn hàng của tôi
-          </Link>
-          {isAdmin && (
-            <Link
-              to="/admin"
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-white font-bold text-sm shadow-sm transition-colors"
-            >
-              Trang Quản trị
-            </Link>
+        {/* Loyalty Stats Bar */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-4 border-t border-white/15">
+          <div className="bg-white/10 rounded-2xl p-3.5">
+            <p className="text-[11px] font-semibold text-blue-100">Điểm tích lũy khả dụng</p>
+            <p className="text-xl font-extrabold text-amber-300 mt-0.5">
+              {user?.loyaltyPoints || 0} điểm
+            </p>
+            <p className="text-[10px] text-blue-100">
+              Quy đổi {formatVND((user?.loyaltyPoints || 0) * 1000)}
+            </p>
+          </div>
+          <div className="bg-white/10 rounded-2xl p-3.5">
+            <p className="text-[11px] font-semibold text-blue-100">Tổng chi tiêu tích lũy</p>
+            <p className="text-xl font-extrabold text-white mt-0.5">{formatVND(spent)}</p>
+            <p className="text-[10px] text-blue-100">
+              {spent >= 50_000_000
+                ? 'Đã đạt hạng cao nhất Kim Cương!'
+                : `Còn ${formatVND(nextGoal - spent)} để lên hạng tiếp theo`}
+            </p>
+          </div>
+          <div className="bg-white/10 rounded-2xl p-3.5 flex flex-col justify-center gap-2">
+            <div className="flex justify-between text-[11px] font-bold">
+              <span>Tiến độ thăng hạng</span>
+              <span>{tierProgress}%</span>
+            </div>
+            <div className="h-2 rounded-full bg-white/20 overflow-hidden">
+              <div
+                className="h-full bg-gradient-to-r from-amber-300 to-emerald-300 rounded-full"
+                style={{ width: `${tierProgress}%` }}
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Click & Collect Reservations + Price Alerts */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* 24h Reservations */}
+        <div className="bg-white rounded-3xl border border-slate-200/80 shadow-sm p-6 space-y-4">
+          <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
+            <Store className="w-5 h-5 text-emerald-600" />
+            <h2 className="text-base font-extrabold text-slate-900">
+              Phiếu giữ hàng 24h ({reservations.length})
+            </h2>
+          </div>
+          {reservations.length === 0 ? (
+            <p className="text-xs text-slate-400 py-4 text-center">
+              Chưa có phiếu đặt giữ hàng tại chi nhánh nào.
+            </p>
+          ) : (
+            <div className="space-y-3 max-h-64 overflow-y-auto">
+              {reservations.map((r) => (
+                <div
+                  key={r.id}
+                  className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/70 flex items-start justify-between gap-3"
+                >
+                  <div className="space-y-0.5 text-xs">
+                    <p className="font-extrabold text-[#2563EB]">{r.reservationCode}</p>
+                    <p className="font-bold text-slate-900">
+                      {r.productName} ({r.color} • {r.storage})
+                    </p>
+                    <p className="text-slate-500">{r.branchName}</p>
+                    <p className="text-[11px] text-slate-400">
+                      Hết hạn: {formatDateTime(r.expiresAt)} •{' '}
+                      <strong className="text-slate-700">{r.status}</strong>
+                    </p>
+                  </div>
+                  {r.status === 'ACTIVE' && (
+                    <button
+                      type="button"
+                      onClick={() => handleCancelReservation(r.id)}
+                      className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50"
+                      title="Hủy giữ hàng"
+                    >
+                      <XCircle className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Price Drop Alerts */}
+        <div className="bg-white rounded-3xl border border-slate-200/80 shadow-sm p-6 space-y-4">
+          <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
+            <BellRing className="w-5 h-5 text-[#F97316]" />
+            <h2 className="text-base font-extrabold text-slate-900">
+              Cảnh báo giảm giá của tôi ({alerts.length})
+            </h2>
+          </div>
+          {alerts.length === 0 ? (
+            <p className="text-xs text-slate-400 py-4 text-center">
+              Chưa đăng ký theo dõi giá sản phẩm nào.
+            </p>
+          ) : (
+            <div className="space-y-3 max-h-64 overflow-y-auto">
+              {alerts.map((a) => (
+                <div
+                  key={a.id}
+                  className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/70 flex items-start justify-between gap-3"
+                >
+                  <div className="space-y-0.5 text-xs">
+                    <Link
+                      to={`/products/${a.productId}`}
+                      className="font-extrabold text-slate-900 hover:text-[#2563EB]"
+                    >
+                      {a.productName}
+                    </Link>
+                    <p className="text-slate-600">
+                      Báo khi ≤ <strong className="text-[#EF4444]">{formatVND(a.targetPrice)}</strong>
+                    </p>
+                    <p className="text-[11px] text-slate-400">
+                      {a.notified ? 'Đã gửi thông báo email' : 'Đang theo dõi giá'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteAlert(a.id)}
+                    className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                    title="Xóa cảnh báo"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
           )}
         </div>
       </div>
 
+      {/* Profile Info & Change Password */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-7">
-        {/* Profile Info Form */}
         <form
           onSubmit={handleSaveProfile}
-          className="lg:col-span-7 bg-white rounded-3xl border border-slate-200/80 shadow-card p-6 space-y-4"
+          className="lg:col-span-7 bg-white rounded-3xl border border-slate-200/80 shadow-sm p-6 space-y-4"
         >
           <h2 className="text-lg font-extrabold text-slate-900 pb-3 border-b border-slate-100">
             Thông tin cá nhân
@@ -133,7 +325,6 @@ export default function ProfilePage() {
                 type="tel"
                 value={profileForm.phone}
                 onChange={(e) => setProfileForm({ ...profileForm, phone: e.target.value })}
-                placeholder="Nhập số điện thoại"
                 className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 focus:border-[#2563EB] text-sm outline-none"
               />
             </div>
@@ -147,7 +338,6 @@ export default function ProfilePage() {
                 rows={3}
                 value={profileForm.address}
                 onChange={(e) => setProfileForm({ ...profileForm, address: e.target.value })}
-                placeholder="Nhập địa chỉ nhận hàng mặc định"
                 className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 focus:border-[#2563EB] text-sm outline-none resize-none"
               />
             </div>
@@ -163,10 +353,9 @@ export default function ProfilePage() {
           </button>
         </form>
 
-        {/* Change Password Form */}
         <form
           onSubmit={handleChangePassword}
-          className="lg:col-span-5 bg-white rounded-3xl border border-slate-200/80 shadow-card p-6 space-y-4"
+          className="lg:col-span-5 bg-white rounded-3xl border border-slate-200/80 shadow-sm p-6 space-y-4"
         >
           <div className="flex items-center justify-between pb-3 border-b border-slate-100">
             <h2 className="text-lg font-extrabold text-slate-900">Đổi mật khẩu</h2>

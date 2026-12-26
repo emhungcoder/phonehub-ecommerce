@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500" width="500" height="500">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="100%" stop-color="#EFF6FF"/>
+    </linearGradient>
+    <linearGradient id="glassG" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1E293B"/>
+      <stop offset="100%" stop-color="#14B8A6"/>
+    </linearGradient>
+    <filter id="sh" x="-20%" y="-10%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="16" stdDeviation="14" flood-color="#0F172A" flood-opacity="0.18"/>
+    </filter>
+  </defs>
+  <rect width="500" height="500" rx="28" fill="url(#bg)"/>
+  <circle cx="390" cy="105" r="120" fill="#14B8A6" opacity="0.08"/>
+  <g filter="url(#sh)">
+      <rect x="145" y="75" width="210" height="335" rx="28" fill="#1E293B"/>
+      <rect x="165" y="100" width="170" height="82" rx="16" fill="#020617" stroke="#14B8A6" stroke-width="2.5"/>
+      <text x="250" y="146" text-anchor="middle" fill="#38BDF8" font-size="32" font-weight="800" font-family="sans-serif">100%</text>
+      <text x="250" y="168" text-anchor="middle" fill="#94A3B8" font-size="11" font-weight="700" font-family="sans-serif">FAST CHARGE PD</text>
+      <circle cx="250" cy="285" r="46" fill="none" stroke="#14B8A6" stroke-width="8"/>
+      <path d="M255 262 L238 288 L252 288 L245 310 L264 282 L250 282 Z" fill="#14B8A6"/>
+    </g>
+  <rect x="105" y="432" width="290" height="36" rx="18" fill="#1E293B"/>
+  <text x="250" y="455" text-anchor="middle" fill="#FFFFFF" font-size="13" font-weight="800" font-family="sans-serif">UGREEN • 130W • Màn TFT Smart</text>
+</svg>

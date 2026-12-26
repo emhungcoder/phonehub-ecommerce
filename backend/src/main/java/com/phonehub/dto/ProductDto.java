@@ -10,6 +10,7 @@ public class ProductDto {
     private String name;
     private String slug;
     private String brand;
+    private String category;
     private BigDecimal price;
     private BigDecimal originalPrice;
     private Integer discountPercent;
@@ -19,6 +20,7 @@ public class ProductDto {
     private Integer soldCount;
     private String thumbnail;
     private List<String> images = new ArrayList<>();
+    private List<ProductImageDto> gallery = new ArrayList<>();
     private String description;
     private String ram;
     private String storage;
@@ -47,6 +49,9 @@ public class ProductDto {
     public String getBrand() { return brand; }
     public void setBrand(String brand) { this.brand = brand; }
 
+    public String getCategory() { return category; }
+    public void setCategory(String category) { this.category = category; }
+
     public BigDecimal getPrice() { return price; }
     public void setPrice(BigDecimal price) { this.price = price; }
 
@@ -73,6 +78,9 @@ public class ProductDto {
 
     public List<String> getImages() { return images; }
     public void setImages(List<String> images) { this.images = images; }
+
+    public List<ProductImageDto> getGallery() { return gallery; }
+    public void setGallery(List<ProductImageDto> gallery) { this.gallery = gallery; }
 
     public String getDescription() { return description; }
     public void setDescription(String description) { this.description = description; }

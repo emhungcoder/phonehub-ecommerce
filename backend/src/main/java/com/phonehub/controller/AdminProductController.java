@@ -27,12 +27,13 @@ public class AdminProductController {
     public ResponseEntity<PageResponse<ProductDto>> getAllProducts(
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String brand,
+            @RequestParam(required = false) String category,
             @RequestParam(defaultValue = "newest") String sortBy,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size
+            @RequestParam(defaultValue = "30") int size
     ) {
         return ResponseEntity.ok(productService.getProducts(
-                keyword, brand, null, null, null, null, null, null, sortBy, page, size, false
+                keyword, brand, category, null, null, null, null, null, null, sortBy, page, size, false
         ));
     }
 

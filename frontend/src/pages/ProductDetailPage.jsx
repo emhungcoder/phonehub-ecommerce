@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
+  ChevronLeft,
   ChevronRight,
   Star,
   ShoppingCart,
@@ -17,18 +18,28 @@ import {
   BatteryCharging,
   Wifi,
   HardDrive,
+  BadgePercent,
+  Scale,
 } from 'lucide-react';
 import axiosClient from '../api/axiosClient';
 import { useCart } from '../context/CartContext';
+import { useCompare } from '../context/CompareContext';
 import { useToast } from '../context/ToastContext';
 import ProductCard from '../components/ProductCard';
+import ProductImage from '../components/ProductImage';
+import InstallmentCalculator from '../components/product/InstallmentCalculator';
+import PriceHistoryAndAlert from '../components/product/PriceHistoryAndAlert';
+import BranchClickCollect from '../components/product/BranchClickCollect';
+import AccessoryComboSection from '../components/product/AccessoryComboSection';
+import ProductReviewsSection from '../components/product/ProductReviewsSection';
 import { ProductDetailSkeleton } from '../components/Skeletons';
-import { FALLBACK_PHONE_IMG, formatVND, getApiErrorMessage } from '../utils/format';
+import { formatVND, getApiErrorMessage } from '../utils/format';
 
 export default function ProductDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { addToCart } = useCart();
+  const { addToCart, addAccessories } = useCart();
+  const { isInCompare, toggleCompare } = useCompare();
   const toast = useToast();
 
   const [product, setProduct] = useState(null);
@@ -58,8 +69,8 @@ export default function ProductDetailPage() {
         setProduct(p);
         setRelated(relatedRes.data || []);
 
-        const imgs = p.images?.length > 0 ? p.images : [p.thumbnail];
-        setActiveImage(imgs[0] || FALLBACK_PHONE_IMG);
+        const imgs = p.images?.length > 0 ? p.images : [p.thumbnail].filter(Boolean);
+        setActiveImage(p.thumbnail || imgs[0] || '');
 
         if (p.variants && p.variants.length > 0) {
           const defaultVar =
@@ -130,9 +141,23 @@ export default function ProductDetailPage() {
 
   const gallery = useMemo(() => {
     if (!product) return [];
+    if (product.gallery?.length) {
+      return product.gallery;
+    }
     const list = product.images?.length ? product.images : [product.thumbnail];
-    return list.filter(Boolean);
+    return list.filter(Boolean).map((url, idx) => ({ id: idx, url, color: null, thumbnail: url === product.thumbnail }));
   }, [product]);
+
+  // Tự chuyển ảnh sang phiên bản màu tương ứng nếu ảnh đó có gắn màu
+  useEffect(() => {
+    if (!selectedColor || !product?.gallery?.length) return;
+    const matched = product.gallery.find(
+      (g) => g.color && g.color.toLowerCase() === selectedColor.toLowerCase()
+    );
+    if (matched?.url) {
+      setActiveImage(matched.url);
+    }
+  }, [selectedColor, product]);
 
   const handleAdd = (buyNow = false) => {
     if (!product) return;
@@ -157,6 +182,13 @@ export default function ProductDetailPage() {
         `Đã thêm ${quantity}x ${product.name} (${selectedStorage}) vào giỏ hàng`
       );
     }
+  };
+
+  const handleAddCombo = (selectedAccessories) => {
+    if (!product) return;
+    handleAdd(false);
+    addAccessories(selectedAccessories);
+    toast.success(`Đã thêm máy + ${selectedAccessories.length} phụ kiện Combo (-15%) vào giỏ!`);
   };
 
   if (loading) return <ProductDetailSkeleton />;
@@ -209,47 +241,80 @@ export default function ProductDetailPage() {
       </nav>
 
       {/* Main Product Card */}
-      <div className="bg-white rounded-3xl border border-slate-200/80 shadow-card p-5 sm:p-8">
+      <div className="bg-white rounded-3xl border border-slate-200/80 shadow-sm p-5 sm:p-8 animate-fade-in-up">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10">
-          {/* Left: Gallery */}
+          {/* Left: Interactive Gallery */}
           <div className="lg:col-span-5 space-y-4">
-            <div className="relative aspect-square rounded-2xl bg-gradient-to-b from-slate-50 to-white border border-slate-100 p-6 flex items-center justify-center overflow-hidden group">
-              {displayDiscount > 0 && (
-                <span className="absolute top-4 left-4 inline-flex items-center gap-1 px-3 py-1 rounded-full bg-gradient-to-r from-[#EF4444] to-[#F97316] text-white text-xs font-extrabold shadow">
-                  {product.flashSale && <Zap className="w-3.5 h-3.5 fill-white" />}
-                  Giảm {displayDiscount}%
+            <div className="relative aspect-square rounded-2xl bg-gradient-to-b from-slate-50/90 via-white to-slate-50/50 border border-slate-200/70 p-6 flex items-center justify-center overflow-hidden group">
+              <div className="absolute top-4 left-4 flex flex-col gap-1.5 z-10 pointer-events-none">
+                {displayDiscount > 0 && (
+                  <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-gradient-to-r from-[#EF4444] to-[#F97316] text-white text-xs font-extrabold shadow-sm">
+                    {product.flashSale && <Zap className="w-3.5 h-3.5 fill-white" />}
+                    Giảm {displayDiscount}%
+                  </span>
+                )}
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-blue-50/95 text-[#2563EB] border border-blue-200/80 text-[11px] font-bold">
+                  <BadgePercent className="w-3.5 h-3.5" />
+                  Trả góp 0%
                 </span>
-              )}
-              <img
-                src={activeImage || FALLBACK_PHONE_IMG}
-                onError={(e) => {
-                  e.currentTarget.src = FALLBACK_PHONE_IMG;
-                }}
+              </div>
+
+              <ProductImage
+                src={activeImage}
                 alt={product.name}
                 className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-300"
+                iconClassName="w-20 h-20 text-slate-300"
               />
+
+              {/* Prev / Next Gallery Arrows */}
+              {gallery.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const curIdx = Math.max(0, gallery.findIndex((g) => g.url === activeImage));
+                      const nextIdx = (curIdx - 1 + gallery.length) % gallery.length;
+                      setActiveImage(gallery[nextIdx].url);
+                    }}
+                    className="absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/90 hover:bg-white border border-slate-200 text-slate-700 hover:text-[#2563EB] shadow-sm flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all"
+                    aria-label="Ảnh trước"
+                  >
+                    <ChevronLeft className="w-5 h-5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const curIdx = Math.max(0, gallery.findIndex((g) => g.url === activeImage));
+                      const nextIdx = (curIdx + 1) % gallery.length;
+                      setActiveImage(gallery[nextIdx].url);
+                    }}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/90 hover:bg-white border border-slate-200 text-slate-700 hover:text-[#2563EB] shadow-sm flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all"
+                    aria-label="Ảnh tiếp theo"
+                  >
+                    <ChevronRight className="w-5 h-5" />
+                  </button>
+                </>
+              )}
             </div>
 
             {gallery.length > 1 && (
-              <div className="grid grid-cols-4 gap-3">
-                {gallery.map((imgUrl, idx) => (
+              <div className="grid grid-cols-4 sm:grid-cols-5 gap-2.5">
+                {gallery.map((item, idx) => (
                   <button
-                    key={idx}
+                    key={item.id ?? idx}
                     type="button"
-                    onClick={() => setActiveImage(imgUrl)}
-                    className={`aspect-square rounded-xl p-2 bg-slate-50 border-2 transition-all overflow-hidden ${
-                      activeImage === imgUrl
-                        ? 'border-[#2563EB] shadow-sm'
-                        : 'border-transparent hover:border-slate-300'
+                    onClick={() => setActiveImage(item.url)}
+                    title={item.color ? `Màu ${item.color}` : `Ảnh ${idx + 1}`}
+                    className={`relative aspect-square rounded-xl p-1.5 bg-slate-50 border-2 transition-all overflow-hidden ${
+                      activeImage === item.url
+                        ? 'border-[#2563EB] shadow-sm ring-2 ring-blue-100'
+                        : 'border-slate-200/70 hover:border-blue-300'
                     }`}
                   >
-                    <img
-                      src={imgUrl}
-                      onError={(e) => {
-                        e.currentTarget.src = FALLBACK_PHONE_IMG;
-                      }}
+                    <ProductImage
+                      src={item.url}
                       alt={`${product.name} ${idx + 1}`}
-                      className="w-full h-full object-contain"
+                      iconClassName="w-6 h-6 text-slate-300"
                     />
                   </button>
                 ))}
@@ -259,24 +324,44 @@ export default function ProductDetailPage() {
 
           {/* Right: Configuration & Purchase */}
           <div className="lg:col-span-7 flex flex-col">
-            <div className="flex flex-wrap items-center gap-2 mb-2">
-              <span className="px-3 py-1 rounded-full bg-blue-50 text-[#2563EB] text-xs font-extrabold">
-                {product.brand}
-              </span>
-              {product.flashSale && (
-                <span className="px-3 py-1 rounded-full bg-red-50 text-[#EF4444] text-xs font-extrabold flex items-center gap-1">
-                  <Zap className="w-3.5 h-3.5 fill-[#EF4444]" /> Flash Sale
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="px-3 py-1 rounded-full bg-blue-50 text-[#2563EB] text-xs font-extrabold">
+                  {product.brand}
                 </span>
-              )}
-              <span
-                className={`px-3 py-1 rounded-full text-xs font-bold ${
-                  availableStock > 0
-                    ? 'bg-emerald-50 text-emerald-700'
-                    : 'bg-rose-50 text-rose-700'
+                {product.flashSale && (
+                  <span className="px-3 py-1 rounded-full bg-red-50 text-[#EF4444] text-xs font-extrabold flex items-center gap-1">
+                    <Zap className="w-3.5 h-3.5 fill-[#EF4444]" /> Flash Sale
+                  </span>
+                )}
+                <span
+                  className={`px-3 py-1 rounded-full text-xs font-bold ${
+                    availableStock > 0
+                      ? 'bg-emerald-50 text-emerald-700'
+                      : 'bg-rose-50 text-rose-700'
+                  }`}
+                >
+                  {availableStock > 0 ? `Còn ${availableStock} máy` : 'Tạm hết hàng'}
+                </span>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const st = toggleCompare(product);
+                  if (st === 'full') toast.info('Chỉ có thể so sánh tối đa 3 điện thoại');
+                  else if (st === 'added') toast.success(`Đã thêm "${product.name}" vào so sánh`);
+                  else toast.info('Đã bỏ khỏi danh sách so sánh');
+                }}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all ${
+                  isInCompare(product.id)
+                    ? 'bg-[#2563EB] text-white border-[#2563EB]'
+                    : 'bg-slate-50 hover:bg-blue-50 text-slate-700 hover:text-[#2563EB] border-slate-200'
                 }`}
               >
-                {availableStock > 0 ? `Còn ${availableStock} máy` : 'Tạm hết hàng'}
-              </span>
+                <Scale className="w-3.5 h-3.5" />
+                {isInCompare(product.id) ? 'Đang so sánh' : '+ So sánh'}
+              </button>
             </div>
 
             <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
@@ -505,6 +590,33 @@ export default function ProductDetailPage() {
           </div>
         </div>
       </div>
+
+      {/* Combo Accessories (-15%) */}
+      <AccessoryComboSection productId={product.id} onAddCombo={handleAddCombo} />
+
+      {/* Installment 0% Calculator & 30-Day Price History + Alert */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-7">
+        <div className="lg:col-span-5">
+          <InstallmentCalculator
+            price={displayPrice}
+            onBuyInstallment={() => handleAdd(true)}
+          />
+        </div>
+        <div className="lg:col-span-7">
+          <PriceHistoryAndAlert productId={product.id} currentPrice={displayPrice} />
+        </div>
+      </div>
+
+      {/* Branch Stocks & 24h Click & Collect */}
+      <BranchClickCollect
+        productId={product.id}
+        productName={product.name}
+        selectedColor={selectedColor}
+        selectedStorage={selectedStorage}
+      />
+
+      {/* Verified Purchase Reviews + Real Photos */}
+      <ProductReviewsSection productId={product.id} />
 
       {/* Related Products */}
       {related.length > 0 && (

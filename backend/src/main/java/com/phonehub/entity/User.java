@@ -1,6 +1,7 @@
 package com.phonehub.entity;
 
 import jakarta.persistence.*;
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Entity
@@ -29,6 +30,16 @@ public class User {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private Role role = Role.ROLE_USER;
+
+    @Column(nullable = false)
+    private Integer loyaltyPoints = 0;
+
+    @Column(nullable = false, precision = 15, scale = 0)
+    private BigDecimal totalSpent = BigDecimal.ZERO;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private MembershipTier membershipTier = MembershipTier.SILVER;
 
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
@@ -77,6 +88,15 @@ public class User {
 
     public Role getRole() { return role; }
     public void setRole(Role role) { this.role = role; }
+
+    public Integer getLoyaltyPoints() { return loyaltyPoints; }
+    public void setLoyaltyPoints(Integer loyaltyPoints) { this.loyaltyPoints = loyaltyPoints; }
+
+    public BigDecimal getTotalSpent() { return totalSpent; }
+    public void setTotalSpent(BigDecimal totalSpent) { this.totalSpent = totalSpent; }
+
+    public MembershipTier getMembershipTier() { return membershipTier; }
+    public void setMembershipTier(MembershipTier membershipTier) { this.membershipTier = membershipTier; }
 
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }

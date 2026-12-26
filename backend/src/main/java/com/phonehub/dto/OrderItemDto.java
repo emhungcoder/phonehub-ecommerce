@@ -5,6 +5,7 @@ import java.math.BigDecimal;
 public class OrderItemDto {
     private Long id;
     private Long productId;
+    private String itemType;
     private String productName;
     private String productThumbnail;
     private String color;
@@ -18,6 +19,9 @@ public class OrderItemDto {
 
     public Long getProductId() { return productId; }
     public void setProductId(Long productId) { this.productId = productId; }
+
+    public String getItemType() { return itemType; }
+    public void setItemType(String itemType) { this.itemType = itemType; }
 
     public String getProductName() { return productName; }
     public void setProductName(String productName) { this.productName = productName; }

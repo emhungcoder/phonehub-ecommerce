@@ -53,8 +53,30 @@ public class Order {
     @Column(nullable = false, precision = 15, scale = 0)
     private BigDecimal shippingFee = BigDecimal.ZERO;
 
+    @Column(length = 40)
+    private String voucherCode;
+
+    @Column(nullable = false, precision = 15, scale = 0)
+    private BigDecimal voucherDiscount = BigDecimal.ZERO;
+
+    @Column(nullable = false)
+    private Integer pointsUsed = 0;
+
+    @Column(nullable = false, precision = 15, scale = 0)
+    private BigDecimal pointsDiscount = BigDecimal.ZERO;
+
+    @Column(nullable = false)
+    private Integer pointsEarned = 0;
+
+    @Column(nullable = false, precision = 15, scale = 0)
+    private BigDecimal comboDiscount = BigDecimal.ZERO;
+
     @Column(nullable = false, precision = 15, scale = 0)
     private BigDecimal totalAmount;
+
+    private LocalDateTime shippedAt;
+    private LocalDateTime completedAt;
+    private LocalDateTime cancelledAt;
 
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
     private List<OrderItem> items = new ArrayList<>();
@@ -121,8 +143,35 @@ public class Order {
     public BigDecimal getShippingFee() { return shippingFee; }
     public void setShippingFee(BigDecimal shippingFee) { this.shippingFee = shippingFee; }
 
+    public String getVoucherCode() { return voucherCode; }
+    public void setVoucherCode(String voucherCode) { this.voucherCode = voucherCode; }
+
+    public BigDecimal getVoucherDiscount() { return voucherDiscount; }
+    public void setVoucherDiscount(BigDecimal voucherDiscount) { this.voucherDiscount = voucherDiscount; }
+
+    public Integer getPointsUsed() { return pointsUsed; }
+    public void setPointsUsed(Integer pointsUsed) { this.pointsUsed = pointsUsed; }
+
+    public BigDecimal getPointsDiscount() { return pointsDiscount; }
+    public void setPointsDiscount(BigDecimal pointsDiscount) { this.pointsDiscount = pointsDiscount; }
+
+    public Integer getPointsEarned() { return pointsEarned; }
+    public void setPointsEarned(Integer pointsEarned) { this.pointsEarned = pointsEarned; }
+
+    public BigDecimal getComboDiscount() { return comboDiscount; }
+    public void setComboDiscount(BigDecimal comboDiscount) { this.comboDiscount = comboDiscount; }
+
     public BigDecimal getTotalAmount() { return totalAmount; }
     public void setTotalAmount(BigDecimal totalAmount) { this.totalAmount = totalAmount; }
+
+    public LocalDateTime getShippedAt() { return shippedAt; }
+    public void setShippedAt(LocalDateTime shippedAt) { this.shippedAt = shippedAt; }
+
+    public LocalDateTime getCompletedAt() { return completedAt; }
+    public void setCompletedAt(LocalDateTime completedAt) { this.completedAt = completedAt; }
+
+    public LocalDateTime getCancelledAt() { return cancelledAt; }
+    public void setCancelledAt(LocalDateTime cancelledAt) { this.cancelledAt = cancelledAt; }
 
     public List<OrderItem> getItems() { return items; }
     public void setItems(List<OrderItem> items) { this.items = items; }

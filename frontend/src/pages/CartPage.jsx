@@ -11,11 +11,14 @@ import {
 } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import { useToast } from '../context/ToastContext';
-import { FALLBACK_PHONE_IMG, formatVND } from '../utils/format';
+import ProductImage from '../components/ProductImage';
+import EmptyState from '../components/EmptyState';
+import { formatVND } from '../utils/format';
 
 export default function CartPage() {
   const {
     items,
+    accessories,
     subtotal,
     totalSavings,
     shippingFee,
@@ -23,6 +26,7 @@ export default function CartPage() {
     freeShippingThreshold,
     updateQuantity,
     removeFromCart,
+    removeAccessory,
     clearCart,
   } = useCart();
   const toast = useToast();
@@ -32,25 +36,16 @@ export default function CartPage() {
 
   if (items.length === 0) {
     return (
-      <div className="max-w-3xl mx-auto px-4 py-16 text-center">
-        <div className="bg-white rounded-3xl border border-slate-200/80 shadow-card p-10 sm:p-14 space-y-5">
-          <div className="w-20 h-20 rounded-2xl bg-blue-50 text-[#2563EB] flex items-center justify-center mx-auto">
-            <ShoppingCart className="w-10 h-10" />
-          </div>
-          <h1 className="text-2xl font-extrabold text-slate-900">
-            Giỏ hàng của bạn đang trống
-          </h1>
-          <p className="text-sm text-slate-500 max-w-md mx-auto">
-            Hãy khám phá hàng loạt mẫu flagship mới nhất từ Apple, Samsung, Xiaomi với ưu đãi Flash Sale cực hấp dẫn.
-          </p>
-          <Link
-            to="/products"
-            className="inline-flex items-center gap-2 px-6 py-3.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-bold text-sm shadow-md shadow-blue-500/20 transition-all"
-          >
-            <ShoppingBag className="w-4 h-4" />
-            Tiếp tục mua sắm
-          </Link>
-        </div>
+      <div className="max-w-3xl mx-auto px-4 py-14">
+        <EmptyState
+          icon={ShoppingCart}
+          title="Giỏ hàng của bạn đang trống"
+          description="Hãy khám phá hàng loạt mẫu flagship mới nhất từ Apple, Samsung, Xiaomi với ưu đãi Flash Sale và trả góp 0%."
+          actionLabel="Khám phá điện thoại ngay"
+          actionTo="/products"
+          secondaryLabel="Xem Flash Sale"
+          secondaryTo="/products?flashSale=true"
+        />
       </div>
     );
   }
@@ -114,16 +109,9 @@ export default function CartPage() {
             >
               <Link
                 to={`/products/${item.productId}`}
-                className="w-24 h-24 rounded-xl bg-slate-50 border border-slate-100 p-2 shrink-0 flex items-center justify-center"
+                className="w-24 h-24 rounded-xl bg-slate-50 border border-slate-100 p-2 shrink-0 flex items-center justify-center overflow-hidden"
               >
-                <img
-                  src={item.thumbnail || FALLBACK_PHONE_IMG}
-                  onError={(e) => {
-                    e.currentTarget.src = FALLBACK_PHONE_IMG;
-                  }}
-                  alt={item.name}
-                  className="w-full h-full object-contain"
-                />
+                <ProductImage src={item.thumbnail} alt={item.name} iconClassName="w-8 h-8 text-slate-300" />
               </Link>
 
               <div className="flex-1 min-w-0">
@@ -207,6 +195,45 @@ export default function CartPage() {
               </div>
             </div>
           ))}
+
+          {/* Selected Combo Accessories (-15%) */}
+          {accessories.length > 0 && (
+            <div className="bg-orange-50/60 rounded-2xl border border-orange-200/70 p-4 sm:p-5 space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-extrabold text-slate-900">
+                  Phụ kiện Combo mua kèm (Giảm 15%)
+                </h3>
+                <span className="px-2 py-0.5 rounded-full bg-[#EF4444] text-white text-[10px] font-extrabold">
+                  -15%
+                </span>
+              </div>
+              <div className="divide-y divide-orange-200/50">
+                {accessories.map((acc) => (
+                  <div key={acc.id} className="py-2.5 flex items-center justify-between gap-3">
+                    <div>
+                      <p className="text-sm font-bold text-slate-800">{acc.name}</p>
+                      <div className="flex items-center gap-2 text-xs mt-0.5">
+                        <span className="font-extrabold text-[#EF4444]">
+                          {formatVND(acc.comboPrice)}
+                        </span>
+                        <span className="text-slate-400 line-through">
+                          {formatVND(acc.originalPrice)}
+                        </span>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => removeAccessory(acc.id)}
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                      aria-label="Bỏ phụ kiện"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Right: Summary */}

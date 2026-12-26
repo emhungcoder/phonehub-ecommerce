@@ -3,8 +3,8 @@ import { Eye, X, MapPin, CreditCard, Phone } from 'lucide-react';
 import axiosClient from '../../api/axiosClient';
 import { useToast } from '../../context/ToastContext';
 import { TableRowSkeleton } from '../../components/Skeletons';
+import ProductImage from '../../components/ProductImage';
 import {
-  FALLBACK_PHONE_IMG,
   ORDER_STATUS_MAP,
   PAYMENT_METHOD_MAP,
   formatDateTime,
@@ -248,14 +248,9 @@ export default function AdminOrdersPage() {
               <div className="divide-y divide-slate-100 border border-slate-200/80 rounded-2xl px-4">
                 {selectedOrder.items?.map((item) => (
                   <div key={item.id} className="py-3.5 flex items-center gap-3.5">
-                    <img
-                      src={item.productThumbnail || FALLBACK_PHONE_IMG}
-                      onError={(e) => {
-                        e.currentTarget.src = FALLBACK_PHONE_IMG;
-                      }}
-                      alt={item.productName}
-                      className="w-14 h-14 rounded-xl bg-slate-50 p-1 object-contain shrink-0"
-                    />
+                    <div className="w-14 h-14 rounded-xl bg-slate-50 p-1 shrink-0 overflow-hidden">
+                      <ProductImage src={item.productThumbnail} alt={item.productName} iconClassName="w-6 h-6 text-slate-300" />
+                    </div>
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-bold text-slate-900">{item.productName}</p>
                       <p className="text-xs text-slate-500">

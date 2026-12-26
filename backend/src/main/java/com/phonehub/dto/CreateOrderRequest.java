@@ -25,6 +25,10 @@ public class CreateOrderRequest {
 
     private String paymentTransactionCode;
 
+    private String voucherCode;
+    private Integer pointsToUse = 0;
+    private List<Long> accessoryIds;
+
     @NotEmpty(message = "Giỏ hàng không được trống")
     @Valid
     private List<OrderItemRequest> items;
@@ -46,6 +50,15 @@ public class CreateOrderRequest {
 
     public String getPaymentTransactionCode() { return paymentTransactionCode; }
     public void setPaymentTransactionCode(String paymentTransactionCode) { this.paymentTransactionCode = paymentTransactionCode; }
+
+    public String getVoucherCode() { return voucherCode; }
+    public void setVoucherCode(String voucherCode) { this.voucherCode = voucherCode; }
+
+    public Integer getPointsToUse() { return pointsToUse; }
+    public void setPointsToUse(Integer pointsToUse) { this.pointsToUse = pointsToUse; }
+
+    public List<Long> getAccessoryIds() { return accessoryIds; }
+    public void setAccessoryIds(List<Long> accessoryIds) { this.accessoryIds = accessoryIds; }
 
     public List<OrderItemRequest> getItems() { return items; }
     public void setItems(List<OrderItemRequest> items) { this.items = items; }

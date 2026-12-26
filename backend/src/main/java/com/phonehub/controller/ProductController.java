@@ -1,5 +1,6 @@
 package com.phonehub.controller;
 
+import com.phonehub.dto.BrandOverviewDto;
 import com.phonehub.dto.PageResponse;
 import com.phonehub.dto.ProductDto;
 import com.phonehub.service.ProductService;
@@ -23,6 +24,7 @@ public class ProductController {
     public ResponseEntity<PageResponse<ProductDto>> getProducts(
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String brand,
+            @RequestParam(required = false) String category,
             @RequestParam(required = false) BigDecimal minPrice,
             @RequestParam(required = false) BigDecimal maxPrice,
             @RequestParam(required = false) String ram,
@@ -34,7 +36,7 @@ public class ProductController {
             @RequestParam(defaultValue = "12") int size
     ) {
         return ResponseEntity.ok(productService.getProducts(
-                keyword, brand, minPrice, maxPrice, ram, storage,
+                keyword, brand, category, minPrice, maxPrice, ram, storage,
                 flashSale, featured, sortBy, page, size, true
         ));
     }
@@ -57,6 +59,11 @@ public class ProductController {
     @GetMapping("/brands")
     public ResponseEntity<List<String>> getBrands() {
         return ResponseEntity.ok(productService.getBrands());
+    }
+
+    @GetMapping("/brands/overview")
+    public ResponseEntity<List<BrandOverviewDto>> getBrandsOverview() {
+        return ResponseEntity.ok(productService.getBrandsOverview());
     }
 
     @GetMapping("/{id}")

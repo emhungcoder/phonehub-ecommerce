@@ -18,6 +18,7 @@ public class ProductSpecifications {
     public static Specification<Product> withFilters(
             String keyword,
             String brand,
+            String category,
             BigDecimal minPrice,
             BigDecimal maxPrice,
             String ram,
@@ -52,6 +53,15 @@ public class ProductSpecifications {
                 }
                 if (!brandPredicates.isEmpty()) {
                     predicates.add(cb.or(brandPredicates.toArray(new Predicate[0])));
+                }
+            }
+
+            if (category != null && !category.trim().isEmpty()) {
+                String cat = category.trim().toUpperCase();
+                if ("ACCESSORY".equals(cat) || "ACCESSORIES".equals(cat)) {
+                    predicates.add(cb.notEqual(cb.upper(root.get("category")), "PHONE"));
+                } else {
+                    predicates.add(cb.equal(cb.upper(root.get("category")), cat));
                 }
             }
 

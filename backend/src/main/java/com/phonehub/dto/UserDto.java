@@ -1,5 +1,6 @@
 package com.phonehub.dto;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 public class UserDto {
@@ -9,6 +10,10 @@ public class UserDto {
     private String phone;
     private String address;
     private String role;
+    private Integer loyaltyPoints;
+    private BigDecimal totalSpent;
+    private String membershipTier;
+    private String membershipTierName;
     private LocalDateTime createdAt;
 
     public Long getId() { return id; }
@@ -28,6 +33,18 @@ public class UserDto {
 
     public String getRole() { return role; }
     public void setRole(String role) { this.role = role; }
+
+    public Integer getLoyaltyPoints() { return loyaltyPoints; }
+    public void setLoyaltyPoints(Integer loyaltyPoints) { this.loyaltyPoints = loyaltyPoints; }
+
+    public BigDecimal getTotalSpent() { return totalSpent; }
+    public void setTotalSpent(BigDecimal totalSpent) { this.totalSpent = totalSpent; }
+
+    public String getMembershipTier() { return membershipTier; }
+    public void setMembershipTier(String membershipTier) { this.membershipTier = membershipTier; }
+
+    public String getMembershipTierName() { return membershipTierName; }
+    public void setMembershipTierName(String membershipTierName) { this.membershipTierName = membershipTierName; }
 
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }

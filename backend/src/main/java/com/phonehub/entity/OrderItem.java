@@ -18,6 +18,9 @@ public class OrderItem {
     @Column(nullable = false)
     private Long productId;
 
+    @Column(length = 20)
+    private String itemType = "PHONE";
+
     @Column(nullable = false, length = 200)
     private String productName;
 
@@ -49,6 +52,9 @@ public class OrderItem {
 
     public Long getProductId() { return productId; }
     public void setProductId(Long productId) { this.productId = productId; }
+
+    public String getItemType() { return itemType; }
+    public void setItemType(String itemType) { this.itemType = itemType; }
 
     public String getProductName() { return productName; }
     public void setProductName(String productName) { this.productName = productName; }

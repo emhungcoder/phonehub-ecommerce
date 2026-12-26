@@ -4,9 +4,11 @@ import com.phonehub.entity.*;
 import com.phonehub.repository.OrderRepository;
 import com.phonehub.repository.ProductRepository;
 import com.phonehub.repository.UserRepository;
+import com.phonehub.service.ImageSeedService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.core.annotation.Order;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
@@ -14,6 +16,7 @@ import java.math.BigDecimal;
 import java.util.List;
 
 @Component
+@Order(1)
 public class DataInitializer implements CommandLineRunner {
 
     private static final Logger log = LoggerFactory.getLogger(DataInitializer.class);
@@ -22,17 +25,20 @@ public class DataInitializer implements CommandLineRunner {
     private final ProductRepository productRepository;
     private final OrderRepository orderRepository;
     private final PasswordEncoder passwordEncoder;
+    private final ImageSeedService imageSeedService;
 
     public DataInitializer(
             UserRepository userRepository,
             ProductRepository productRepository,
             OrderRepository orderRepository,
-            PasswordEncoder passwordEncoder
+            PasswordEncoder passwordEncoder,
+            ImageSeedService imageSeedService
     ) {
         this.userRepository = userRepository;
         this.productRepository = productRepository;
         this.orderRepository = orderRepository;
         this.passwordEncoder = passwordEncoder;
+        this.imageSeedService = imageSeedService;
     }
 
     @Override
@@ -71,8 +77,6 @@ public class DataInitializer implements CommandLineRunner {
                             "iphone-16-pro-max",
                             "Apple",
                             32990000L, 34990000L, 45, 4.9, 328, 412,
-                            "/phones/iphone-16-pro-max-1.svg",
-                            List.of("/phones/iphone-16-pro-max-1.svg", "/phones/iphone-16-pro-max-2.svg", "/phones/iphone-16-pro-max-3.svg"),
                             "iPhone 16 Pro Max sở hữu khung Titan Cấp 5 siêu bền, màn hình Super Retina XDR 6.9 inch viền mỏng nhất từng có, chip Apple A18 Pro mạnh mẽ vượt trội và nút Camera Control hoàn toàn mới giúp bắt trọn khoảnh khắc chuyên nghiệp.",
                             "8GB", "256GB",
                             "6.9 inch Super Retina XDR OLED, 120Hz ProMotion, 2000 nits",
@@ -96,8 +100,6 @@ public class DataInitializer implements CommandLineRunner {
                             "iphone-15-pro",
                             "Apple",
                             24990000L, 28990000L, 32, 4.9, 215, 290,
-                            "/phones/iphone-15-pro-1.svg",
-                            List.of("/phones/iphone-15-pro-1.svg", "/phones/iphone-15-pro-2.svg", "/phones/iphone-15-pro-3.svg"),
                             "Thiết kế Titan chuẩn hàng không vũ trụ gọn nhẹ trong lòng bàn tay, chip A17 Pro hỗ trợ Ray Tracing phần cứng cho trải nghiệm gaming đỉnh cao cùng hệ thống camera Pro 48MP sắc nét.",
                             "8GB", "128GB",
                             "6.1 inch Super Retina XDR OLED, 120Hz ProMotion",
@@ -121,8 +123,6 @@ public class DataInitializer implements CommandLineRunner {
                             "samsung-galaxy-s24-ultra",
                             "Samsung",
                             27490000L, 33990000L, 38, 4.9, 284, 365,
-                            "/phones/samsung-s24-ultra-1.svg",
-                            List.of("/phones/samsung-s24-ultra-1.svg", "/phones/samsung-s24-ultra-2.svg", "/phones/samsung-s24-ultra-3.svg"),
                             "Quyền năng Galaxy AI tích hợp sâu, khung viền Titan đẳng cấp, bút S-Pen đi kèm siêu nhạy và camera 200MP zoom quang học 5x bắt trọn từng chi tiết kể cả ban đêm.",
                             "12GB", "256GB",
                             "6.8 inch Dynamic AMOLED 2X QHD+, 120Hz, 2600 nits",
@@ -146,8 +146,6 @@ public class DataInitializer implements CommandLineRunner {
                             "samsung-galaxy-z-flip6",
                             "Samsung",
                             23990000L, 28990000L, 24, 4.8, 132, 178,
-                            "/phones/samsung-z-flip6-1.svg",
-                            List.of("/phones/samsung-z-flip6-1.svg", "/phones/samsung-z-flip6-2.svg", "/phones/samsung-z-flip6-3.svg"),
                             "Biểu tượng thời trang gập gọn thế hệ mới với màn hình ngoài FlexWindow thông minh, bản lề Flex siêu bền kháng nước IP48 và camera 50MP tích hợp Galaxy AI FlexCam tự động căn khung.",
                             "12GB", "256GB",
                             "Chính 6.7 inch Dynamic AMOLED 2X 120Hz + Phụ 3.4 inch",
@@ -171,8 +169,6 @@ public class DataInitializer implements CommandLineRunner {
                             "xiaomi-14-ultra",
                             "Xiaomi",
                             26990000L, 32990000L, 22, 4.9, 176, 204,
-                            "/phones/xiaomi-14-ultra-1.svg",
-                            List.of("/phones/xiaomi-14-ultra-1.svg", "/phones/xiaomi-14-ultra-2.svg", "/phones/xiaomi-14-ultra-3.svg"),
                             "Tuyệt tác nhiếp ảnh di động đồng chế tác cùng Leica với cụm 4 camera 50MP cảm biến 1 inch khẩu độ thay đổi vô cấp f/1.63–f/4.0, mang lại chất ảnh điện ảnh đích thực.",
                             "16GB", "512GB",
                             "6.73 inch LTPO AMOLED WQHD+, 120Hz, 3000 nits",
@@ -195,8 +191,6 @@ public class DataInitializer implements CommandLineRunner {
                             "xiaomi-redmi-note-13-pro-plus",
                             "Xiaomi",
                             8990000L, 10990000L, 65, 4.7, 412, 580,
-                            "/phones/xiaomi-redmi-note-13-pro-plus-1.svg",
-                            List.of("/phones/xiaomi-redmi-note-13-pro-plus-1.svg", "/phones/xiaomi-redmi-note-13-pro-plus-2.svg", "/phones/xiaomi-redmi-note-13-pro-plus-3.svg"),
                             "Smartphone tầm trung toàn diện nhất phân khúc với màn hình cong AMOLED 1.5K siêu mượt, camera 200MP chống rung OIS, kháng nước IP68 và sạc siêu tốc 120W đầy pin chỉ trong 19 phút.",
                             "8GB", "256GB",
                             "6.67 inch CrystalRes AMOLED cong 1.5K, 120Hz",
@@ -220,8 +214,6 @@ public class DataInitializer implements CommandLineRunner {
                             "oppo-find-x7-ultra",
                             "OPPO",
                             24490000L, 28990000L, 14, 4.8, 98, 125,
-                            "/phones/oppo-find-x7-ultra-1.svg",
-                            List.of("/phones/oppo-find-x7-ultra-1.svg", "/phones/oppo-find-x7-ultra-2.svg", "/phones/oppo-find-x7-ultra-3.svg"),
                             "Flagship đầu tiên trên thế giới sở hữu camera tele tiềm vọng kép kết hợp tinh chỉnh màu sắc Hasselblad trứ danh, thiết kế mặt lưng da và kính hai tông màu cực kỳ sang trọng.",
                             "12GB", "256GB",
                             "6.82 inch LTPO AMOLED QHD+, 120Hz, 4500 nits",
@@ -245,8 +237,6 @@ public class DataInitializer implements CommandLineRunner {
                             "oppo-reno12-pro-5g",
                             "OPPO",
                             16990000L, 18990000L, 40, 4.7, 145, 210,
-                            "/phones/oppo-reno12-pro-1.svg",
-                            List.of("/phones/oppo-reno12-pro-1.svg", "/phones/oppo-reno12-pro-2.svg", "/phones/oppo-reno12-pro-3.svg"),
                             "Chuyên gia chân dung AI thế hệ mới với mặt lưng gợn sóng 3D độc đáo, công nghệ xóa vật thể AI 2.0, màn hình cong vô cực 4 cạnh siêu mỏng và sạc nhanh 80W SuperVOOC.",
                             "12GB", "512GB",
                             "6.7 inch AMOLED cong 4 cạnh FHD+, 120Hz",
@@ -269,8 +259,6 @@ public class DataInitializer implements CommandLineRunner {
                             "realme-gt-6",
                             "Realme",
                             13990000L, 16990000L, 28, 4.8, 164, 245,
-                            "/phones/realme-gt-6-1.svg",
-                            List.of("/phones/realme-gt-6-1.svg", "/phones/realme-gt-6-2.svg", "/phones/realme-gt-6-3.svg"),
                             "Flagship Killer đích thực với màn hình độ sáng kỷ lục 6000 nits, hiệu năng Snapdragon 8s Gen 3 cực bốc, hệ thống tản nhiệt buồng hơi kép Iceberg và sạc siêu tốc 120W.",
                             "12GB", "256GB",
                             "6.78 inch LTPO AMOLED 1.5K, 120Hz, 6000 nits",
@@ -293,8 +281,6 @@ public class DataInitializer implements CommandLineRunner {
                             "vivo-x100-pro",
                             "Vivo",
                             22990000L, 25990000L, 11, 4.9, 118, 152,
-                            "/phones/vivo-x100-pro-1.svg",
-                            List.of("/phones/vivo-x100-pro-1.svg", "/phones/vivo-x100-pro-2.svg", "/phones/vivo-x100-pro-3.svg"),
                             "Ống kính ZEISS APO siêu tele đầu tiên đạt chuẩn trên smartphone, chip hình ảnh V3 chuyên biệt cho chân dung xóa phông điện ảnh và viên pin BlueVolt 5400mAh bền bỉ suốt ngày dài.",
                             "16GB", "512GB",
                             "6.78 inch LTPO AMOLED 1.5K, 120Hz, 3000 nits",
@@ -315,9 +301,13 @@ public class DataInitializer implements CommandLineRunner {
             );
 
             List<Product> savedProducts = productRepository.saveAll(products);
-            log.info("Seeded {} flagship smartphones into database.", savedProducts.size());
+            log.info("Seeded {} flagship smartphones into database with managed storage images.", savedProducts.size());
 
             seedSampleOrders(customer, savedProducts);
+        } else {
+            // Migrate existing databases created before the dynamic ProductImage upgrade
+            imageSeedService.migrateLegacyImages();
+            imageSeedService.finalizeLegacyMigration();
         }
 
         log.info("PhoneHub seed ready. Admin: {} | User: {}", admin.getEmail(), customer.getEmail());
@@ -341,7 +331,7 @@ public class DataInitializer implements CommandLineRunner {
             String name, String slug, String brand,
             long basePrice, long baseOriginalPrice, int totalStock,
             double rating, int reviewCount, int soldCount,
-            String thumbnail, List<String> images, String description,
+            String description,
             String ram, String defaultStorage, String screen, String chipset,
             String rearCamera, String frontCamera, String battery, String os, String connectivity,
             boolean featured, boolean flashSale,
@@ -357,8 +347,6 @@ public class DataInitializer implements CommandLineRunner {
         p.setRating(rating);
         p.setReviewCount(reviewCount);
         p.setSoldCount(soldCount);
-        p.setThumbnail(thumbnail);
-        p.setImages(images);
         p.setDescription(description);
         p.setRam(ram);
         p.setStorage(defaultStorage);
@@ -373,6 +361,9 @@ public class DataInitializer implements CommandLineRunner {
         p.setFlashSale(flashSale);
         p.setActive(true);
         p.recalculateDiscount();
+
+        // Copy seed images from classpath into FileStorageService (no hardcoded URLs!)
+        imageSeedService.attachSeedImages(p);
 
         int perVariantStock = Math.max(4, totalStock / Math.max(1, colors.size() * storages.length));
         for (String[] colorInfo : colors) {
@@ -394,12 +385,11 @@ public class DataInitializer implements CommandLineRunner {
     }
 
     private void seedSampleOrders(User customer, List<Product> products) {
-        if (orderRepository.count() > 0 || products.size() < 4) {
+        if (orderRepository.count() > 0 || products.size() < 6) {
             return;
         }
 
-        // Order 1: Completed VNPay order
-        Order order1 = new Order();
+        com.phonehub.entity.Order order1 = new com.phonehub.entity.Order();
         order1.setOrderCode("PH-20261220-8421");
         order1.setUser(customer);
         order1.setShippingName(customer.getFullName());
@@ -418,8 +408,7 @@ public class DataInitializer implements CommandLineRunner {
         order1.setShippingFee(BigDecimal.ZERO);
         order1.setTotalAmount(item1.getLineTotal());
 
-        // Order 2: Shipping COD order
-        Order order2 = new Order();
+        com.phonehub.entity.Order order2 = new com.phonehub.entity.Order();
         order2.setOrderCode("PH-20261224-5109");
         order2.setUser(customer);
         order2.setShippingName(customer.getFullName());
@@ -437,8 +426,7 @@ public class DataInitializer implements CommandLineRunner {
         order2.setShippingFee(BigDecimal.ZERO);
         order2.setTotalAmount(item2.getLineTotal());
 
-        // Order 3: Pending order
-        Order order3 = new Order();
+        com.phonehub.entity.Order order3 = new com.phonehub.entity.Order();
         order3.setOrderCode("PH-20261226-3092");
         order3.setUser(customer);
         order3.setShippingName(customer.getFullName());

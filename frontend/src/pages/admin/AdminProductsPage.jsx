@@ -13,16 +13,33 @@ import {
 import axiosClient from '../../api/axiosClient';
 import { useToast } from '../../context/ToastContext';
 import { TableRowSkeleton } from '../../components/Skeletons';
-import { FALLBACK_PHONE_IMG, formatVND, getApiErrorMessage } from '../../utils/format';
+import ProductImage from '../../components/ProductImage';
+import ImageUploader from '../../components/ImageUploader';
+import { CATEGORY_MAP, formatVND, getApiErrorMessage } from '../../utils/format';
+
+const ADMIN_BRANDS = [
+  'Apple', 'Samsung', 'Xiaomi', 'OPPO', 'Realme', 'Vivo', 'OnePlus',
+  'Anker', 'Baseus', 'Ugreen', 'Spigen', 'Belkin',
+];
+
+const ADMIN_CATEGORIES = [
+  { key: 'PHONE', label: 'Điện thoại' },
+  { key: 'CASE', label: 'Ốp lưng' },
+  { key: 'CHARGER', label: 'Cục sạc' },
+  { key: 'CABLE', label: 'Dây sạc' },
+  { key: 'POWER_BANK', label: 'Pin dự phòng' },
+  { key: 'SCREEN_PROTECTOR', label: 'Kính cường lực' },
+  { key: 'AUDIO', label: 'Tai nghe' },
+];
 
 const EMPTY_FORM = {
   name: '',
   brand: 'Apple',
+  category: 'PHONE',
   price: '',
   originalPrice: '',
   stock: 20,
-  thumbnail: '/phones/iphone-16-pro-max-1.svg',
-  imagesText: '',
+  images: [],
   description: '',
   ram: '8GB',
   storage: '256GB',
@@ -47,6 +64,7 @@ export default function AdminProductsPage() {
   const [loading, setLoading] = useState(true);
   const [keyword, setKeyword] = useState('');
   const [brandFilter, setBrandFilter] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('');
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
@@ -60,7 +78,8 @@ export default function AdminProductsPage() {
         params: {
           keyword: keyword || undefined,
           brand: brandFilter || undefined,
-          size: 40,
+          category: categoryFilter || undefined,
+          size: 50,
         },
       });
       setProducts(res.data.content || []);
@@ -73,7 +92,7 @@ export default function AdminProductsPage() {
 
   useEffect(() => {
     fetchProducts();
-  }, [brandFilter]);
+  }, [brandFilter, categoryFilter]);
 
   const openCreateModal = () => {
     setEditingId(null);
@@ -83,14 +102,27 @@ export default function AdminProductsPage() {
 
   const openEditModal = (product) => {
     setEditingId(product.id);
+    const galleryImages =
+      product.gallery?.length > 0
+        ? product.gallery.map((g) => ({
+            url: g.url,
+            color: g.color || '',
+            thumbnail: Boolean(g.thumbnail),
+          }))
+        : (product.images || []).map((url, idx) => ({
+            url,
+            color: '',
+            thumbnail: url === product.thumbnail || idx === 0,
+          }));
+
     setForm({
       name: product.name || '',
       brand: product.brand || 'Apple',
+      category: product.category || 'PHONE',
       price: product.price ?? '',
       originalPrice: product.originalPrice ?? '',
       stock: product.stock ?? 0,
-      thumbnail: product.thumbnail || '',
-      imagesText: (product.images || []).join('\n'),
+      images: galleryImages,
       description: product.description || '',
       ram: product.ram || '',
       storage: product.storage || '',
@@ -121,23 +153,29 @@ export default function AdminProductsPage() {
 
   const handleSave = async (e) => {
     e.preventDefault();
+    if (!form.images || form.images.length === 0) {
+      toast.error('Vui lòng tải lên ít nhất 1 ảnh sản phẩm');
+      return;
+    }
+
     setSaving(true);
     try {
       const basePrice = Number(form.price);
       const baseOriginal = Number(form.originalPrice || form.price);
-      const images = form.imagesText
-        .split('\n')
-        .map((s) => s.trim())
-        .filter(Boolean);
+      const hasThumb = form.images.some((img) => img.thumbnail);
 
       const payload = {
         name: form.name,
         brand: form.brand,
+        category: form.category || 'PHONE',
         price: basePrice,
         originalPrice: baseOriginal,
         stock: Number(form.stock),
-        thumbnail: form.thumbnail,
-        images: images.length > 0 ? images : [form.thumbnail],
+        images: form.images.map((img, idx) => ({
+          url: img.url,
+          color: img.color || null,
+          thumbnail: hasThumb ? Boolean(img.thumbnail) : idx === 0,
+        })),
         description: form.description,
         ram: form.ram,
         storage: form.storage,
@@ -259,12 +297,26 @@ export default function AdminProductsPage() {
           />
         </form>
         <select
+          value={categoryFilter}
+          onChange={(e) => setCategoryFilter(e.target.value)}
+          className="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700 outline-none focus:border-[#2563EB]"
+        >
+          <option value="">Tất cả danh mục</option>
+          <option value="PHONE">Điện thoại</option>
+          <option value="ACCESSORY">Tất cả Phụ kiện</option>
+          {ADMIN_CATEGORIES.filter((c) => c.key !== 'PHONE').map((c) => (
+            <option key={c.key} value={c.key}>
+              {c.label}
+            </option>
+          ))}
+        </select>
+        <select
           value={brandFilter}
           onChange={(e) => setBrandFilter(e.target.value)}
           className="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700 outline-none focus:border-[#2563EB]"
         >
           <option value="">Tất cả thương hiệu</option>
-          {['Apple', 'Samsung', 'Xiaomi', 'OPPO', 'Realme', 'Vivo'].map((b) => (
+          {ADMIN_BRANDS.map((b) => (
             <option key={b} value={b}>
               {b}
             </option>
@@ -307,18 +359,14 @@ export default function AdminProductsPage() {
                   <tr key={p.id} className="hover:bg-slate-50/70">
                     <td className="px-5 py-3.5">
                       <div className="flex items-center gap-3">
-                        <img
-                          src={p.thumbnail || FALLBACK_PHONE_IMG}
-                          onError={(e) => {
-                            e.currentTarget.src = FALLBACK_PHONE_IMG;
-                          }}
-                          alt={p.name}
-                          className="w-12 h-12 rounded-xl bg-slate-50 border border-slate-100 p-1 object-contain shrink-0"
-                        />
+                        <div className="w-12 h-12 rounded-xl bg-slate-50 border border-slate-100 p-1 shrink-0 overflow-hidden">
+                          <ProductImage src={p.thumbnail} alt={p.name} iconClassName="w-5 h-5 text-slate-300" />
+                        </div>
                         <div>
                           <p className="font-bold text-slate-900">{p.name}</p>
                           <p className="text-xs text-slate-400">
-                            {p.ram} / {p.storage} • {p.variants?.length || 0} phiên bản
+                            {CATEGORY_MAP[p.category]?.shortLabel || 'Điện thoại'}
+                            {p.ram ? ` • ${p.ram}/${p.storage}` : ''} • {p.variants?.length || 0} phiên bản
                           </p>
                         </div>
                       </div>
@@ -429,9 +477,26 @@ export default function AdminProductsPage() {
                     onChange={(e) => setForm({ ...form, brand: e.target.value })}
                     className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:border-[#2563EB] outline-none"
                   >
-                    {['Apple', 'Samsung', 'Xiaomi', 'OPPO', 'Realme', 'Vivo', 'OnePlus'].map((b) => (
+                    {ADMIN_BRANDS.map((b) => (
                       <option key={b} value={b}>
                         {b}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Danh mục sản phẩm *
+                  </label>
+                  <select
+                    value={form.category}
+                    onChange={(e) => setForm({ ...form, category: e.target.value })}
+                    className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:border-[#2563EB] outline-none"
+                  >
+                    {ADMIN_CATEGORIES.map((c) => (
+                      <option key={c.key} value={c.key}>
+                        {c.label}
                       </option>
                     ))}
                   </select>
@@ -466,7 +531,7 @@ export default function AdminProductsPage() {
                   />
                 </div>
 
-                <div>
+                <div className="sm:col-span-2">
                   <label className="block text-xs font-bold text-slate-700 mb-1">
                     Tổng tồn kho *
                   </label>
@@ -479,33 +544,16 @@ export default function AdminProductsPage() {
                     className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:border-[#2563EB] outline-none"
                   />
                 </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Link ảnh đại diện *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={form.thumbnail}
-                    onChange={(e) => setForm({ ...form, thumbnail: e.target.value })}
-                    placeholder="https://... hoặc /phones/..."
-                    className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:border-[#2563EB] outline-none"
-                  />
-                </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Thư viện ảnh (mỗi dòng 1 đường dẫn ảnh)
-                </label>
-                <textarea
-                  rows={2}
-                  value={form.imagesText}
-                  onChange={(e) => setForm({ ...form, imagesText: e.target.value })}
-                  placeholder="https://example.com/img1.jpg"
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:border-[#2563EB] outline-none"
-                />
-              </div>
+              {/* Drag & Drop Dynamic Image Uploader */}
+              <ImageUploader
+                images={form.images}
+                onChange={(nextImages) => setForm((prev) => ({ ...prev, images: nextImages }))}
+                availableColors={form.variants.map((v) => v.color)}
+                folder="products"
+                disabled={saving}
+              />
 
               {/* Technical Specs */}
               <div>

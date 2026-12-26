@@ -10,8 +10,8 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import axiosClient from '../../api/axiosClient';
+import ProductImage from '../../components/ProductImage';
 import {
-  FALLBACK_PHONE_IMG,
   ORDER_STATUS_MAP,
   formatDateTime,
   formatVND,
@@ -250,14 +250,9 @@ export default function AdminDashboardPage() {
               {stats.lowStockProducts?.length ? (
                 stats.lowStockProducts.map((p) => (
                   <div key={p.id} className="flex items-center gap-3">
-                    <img
-                      src={p.thumbnail || FALLBACK_PHONE_IMG}
-                      onError={(e) => {
-                        e.currentTarget.src = FALLBACK_PHONE_IMG;
-                      }}
-                      alt={p.name}
-                      className="w-10 h-10 rounded-lg bg-slate-50 object-contain p-1 shrink-0"
-                    />
+                    <div className="w-10 h-10 rounded-lg bg-slate-50 p-1 shrink-0 overflow-hidden">
+                      <ProductImage src={p.thumbnail} alt={p.name} iconClassName="w-4 h-4 text-slate-300" />
+                    </div>
                     <div className="flex-1 min-w-0">
                       <p className="text-xs font-bold text-slate-800 truncate">{p.name}</p>
                       <p className="text-[11px] text-slate-400">{p.brand}</p>

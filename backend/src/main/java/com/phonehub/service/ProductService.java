@@ -1,10 +1,12 @@
 package com.phonehub.service;
 
+import com.phonehub.dto.BrandOverviewDto;
 import com.phonehub.dto.PageResponse;
 import com.phonehub.dto.ProductDto;
 import com.phonehub.dto.ProductRequest;
 import com.phonehub.dto.ProductVariantDto;
 import com.phonehub.entity.Product;
+import com.phonehub.entity.ProductImage;
 import com.phonehub.entity.ProductVariant;
 import com.phonehub.exception.ResourceNotFoundException;
 import com.phonehub.repository.ProductRepository;
@@ -28,15 +30,24 @@ import java.util.UUID;
 public class ProductService {
 
     private final ProductRepository productRepository;
+    private final ProductImageService productImageService;
+    private final PriceAlertService priceAlertService;
 
-    public ProductService(ProductRepository productRepository) {
+    public ProductService(
+            ProductRepository productRepository,
+            ProductImageService productImageService,
+            PriceAlertService priceAlertService
+    ) {
         this.productRepository = productRepository;
+        this.productImageService = productImageService;
+        this.priceAlertService = priceAlertService;
     }
 
     @Transactional(readOnly = true)
     public PageResponse<ProductDto> getProducts(
             String keyword,
             String brand,
+            String category,
             BigDecimal minPrice,
             BigDecimal maxPrice,
             String ram,
@@ -51,7 +62,7 @@ public class ProductService {
         Sort sort = resolveSort(sortBy);
         Pageable pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 48), sort);
         Specification<Product> spec = ProductSpecifications.withFilters(
-                keyword, brand, minPrice, maxPrice, ram, storage, flashSale, featured, activeOnly
+                keyword, brand, category, minPrice, maxPrice, ram, storage, flashSale, featured, activeOnly
         );
 
         Page<Product> productPage = productRepository.findAll(spec, pageable);
@@ -102,6 +113,54 @@ public class ProductService {
     }
 
     @Transactional(readOnly = true)
+    public List<BrandOverviewDto> getBrandsOverview() {
+        List<Product> activeProducts = productRepository.findAll(
+                ProductSpecifications.withFilters(null, null, null, null, null, null, null, null, null, true)
+        );
+        java.util.Map<String, List<Product>> byBrand = new java.util.LinkedHashMap<>();
+        for (Product p : activeProducts) {
+            if (p.getBrand() == null || p.getBrand().isBlank()) continue;
+            byBrand.computeIfAbsent(p.getBrand().trim(), k -> new ArrayList<>()).add(p);
+        }
+
+        return byBrand.entrySet().stream()
+                .map(entry -> {
+                    String brandName = entry.getKey();
+                    List<Product> list = entry.getValue();
+                    BigDecimal minPrice = list.stream()
+                            .map(Product::getPrice)
+                            .filter(java.util.Objects::nonNull)
+                            .min(BigDecimal::compareTo)
+                            .orElse(BigDecimal.ZERO);
+                    List<String> categories = list.stream()
+                            .map(p -> p.getCategory() != null ? p.getCategory().toUpperCase(Locale.ROOT) : "PHONE")
+                            .distinct()
+                            .toList();
+                    boolean hasPhones = categories.contains("PHONE");
+                    boolean hasAccessories = categories.stream().anyMatch(c -> !"PHONE".equals(c));
+                    String sampleThumb = list.stream()
+                            .map(Product::getThumbnail)
+                            .filter(t -> t != null && !t.isBlank())
+                            .findFirst()
+                            .orElse("");
+                    return new BrandOverviewDto(
+                            brandName,
+                            list.size(),
+                            minPrice,
+                            categories,
+                            sampleThumb,
+                            hasPhones,
+                            hasAccessories
+                    );
+                })
+                .sorted(java.util.Comparator
+                        .comparing(BrandOverviewDto::hasPhones).reversed()
+                        .thenComparing(BrandOverviewDto::productCount, java.util.Comparator.reverseOrder())
+                        .thenComparing(BrandOverviewDto::brand))
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
     public ProductDto getProductById(Long id) {
         Product product = productRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm với ID: " + id));
@@ -114,7 +173,7 @@ public class ProductService {
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm với ID: " + productId));
 
         Specification<Product> spec = ProductSpecifications.withFilters(
-                null, current.getBrand(), null, null, null, null, null, null, true
+                null, current.getBrand(), current.getCategory(), null, null, null, null, null, null, true
         );
         List<Product> sameBrand = productRepository.findAll(spec, PageRequest.of(0, 5, Sort.by("soldCount").descending()))
                 .getContent()
@@ -150,46 +209,47 @@ public class ProductService {
             product.setReviewCount(0);
         }
         product.recalculateDiscount();
-        return toDto(productRepository.save(product));
+        Product saved = productRepository.save(product);
+        priceAlertService.recordPriceChange(saved);
+        return toDto(saved);
     }
 
     @Transactional
     public ProductDto updateProduct(Long id, ProductRequest request) {
         Product product = productRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm với ID: " + id));
+        BigDecimal oldPrice = product.getPrice();
         applyRequest(product, request);
         product.setSlug(generateUniqueSlug(request.getName(), product.getId()));
         product.recalculateDiscount();
-        return toDto(productRepository.save(product));
+        Product saved = productRepository.save(product);
+
+        if (oldPrice == null || saved.getPrice().compareTo(oldPrice) != 0) {
+            priceAlertService.recordPriceChange(saved);
+        }
+        if (oldPrice != null && saved.getPrice().compareTo(oldPrice) < 0) {
+            priceAlertService.checkAndNotifyPriceDrops(saved.getId(), saved.getName(), saved.getPrice());
+        }
+        return toDto(saved);
     }
 
     @Transactional
     public void deleteProduct(Long id) {
         Product product = productRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm với ID: " + id));
+        productImageService.scheduleCleanupForProduct(product);
         productRepository.delete(product);
     }
 
     private void applyRequest(Product product, ProductRequest request) {
         product.setName(request.getName().trim());
         product.setBrand(request.getBrand().trim());
+        product.setCategory(request.getCategory() != null && !request.getCategory().isBlank()
+                ? request.getCategory().trim().toUpperCase(Locale.ROOT) : "PHONE");
         product.setPrice(request.getPrice());
         product.setOriginalPrice(request.getOriginalPrice());
         product.setStock(request.getStock());
-        product.setThumbnail(request.getThumbnail().trim());
-
-        List<String> gallery = new ArrayList<>();
-        if (request.getImages() != null && !request.getImages().isEmpty()) {
-            for (String url : request.getImages()) {
-                if (url != null && !url.trim().isEmpty()) {
-                    gallery.add(url.trim());
-                }
-            }
-        }
-        if (gallery.isEmpty()) {
-            gallery.add(request.getThumbnail().trim());
-        }
-        product.setImages(gallery);
+        productImageService.applyImages(product, request.getImages());
 
         product.setDescription(request.getDescription());
         product.setRam(request.getRam());
@@ -265,6 +325,7 @@ public class ProductService {
         dto.setName(p.getName());
         dto.setSlug(p.getSlug());
         dto.setBrand(p.getBrand());
+        dto.setCategory(p.getCategory() != null ? p.getCategory() : "PHONE");
         dto.setPrice(p.getPrice());
         dto.setOriginalPrice(p.getOriginalPrice());
         dto.setDiscountPercent(p.getDiscountPercent());
@@ -273,7 +334,8 @@ public class ProductService {
         dto.setReviewCount(p.getReviewCount());
         dto.setSoldCount(p.getSoldCount());
         dto.setThumbnail(p.getThumbnail());
-        dto.setImages(new ArrayList<>(p.getImages()));
+        dto.setImages(p.getImages().stream().map(ProductImage::getUrl).toList());
+        dto.setGallery(p.getImages().stream().map(productImageService::toDto).toList());
         dto.setDescription(p.getDescription());
         dto.setRam(p.getRam());
         dto.setStorage(p.getStorage());
