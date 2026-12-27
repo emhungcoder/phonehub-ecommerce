@@ -5,10 +5,12 @@ import com.phonehub.dto.VoucherDto;
 import com.phonehub.dto.VoucherRequest;
 import com.phonehub.dto.VoucherValidationResponse;
 import com.phonehub.entity.MembershipTier;
+import com.phonehub.entity.OrderStatus;
 import com.phonehub.entity.User;
 import com.phonehub.entity.Voucher;
 import com.phonehub.exception.BadRequestException;
 import com.phonehub.exception.ResourceNotFoundException;
+import com.phonehub.repository.OrderRepository;
 import com.phonehub.repository.VoucherRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -20,6 +22,7 @@ import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 @Service
 public class VoucherService {
@@ -27,28 +30,55 @@ public class VoucherService {
     private final VoucherRepository voucherRepository;
     private final UserService userService;
     private final ActivityLogService activityLogService;
+    private final OrderRepository orderRepository;
 
     public VoucherService(VoucherRepository voucherRepository, UserService userService) {
-        this(voucherRepository, userService, null);
+        this(voucherRepository, userService, null, null);
+    }
+
+    public VoucherService(
+            VoucherRepository voucherRepository,
+            UserService userService,
+            ActivityLogService activityLogService
+    ) {
+        this(voucherRepository, userService, activityLogService, null);
     }
 
     @Autowired
     public VoucherService(
             VoucherRepository voucherRepository,
             UserService userService,
-            ActivityLogService activityLogService
+            ActivityLogService activityLogService,
+            OrderRepository orderRepository
     ) {
         this.voucherRepository = voucherRepository;
         this.userService = userService;
         this.activityLogService = activityLogService;
+        this.orderRepository = orderRepository;
     }
 
     @Transactional(readOnly = true)
     public List<VoucherDto> getActiveVouchers() {
+        return getActiveVouchers(null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<VoucherDto> getActiveVouchers(String userEmail) {
+        Set<String> usedCodes = Set.of();
+        if (userEmail != null && !userEmail.isBlank() && orderRepository != null) {
+            try {
+                User user = userService.getEntityByEmail(userEmail);
+                usedCodes = orderRepository.findUsedVoucherCodesByUserIdExcludingStatus(
+                        user.getId(), OrderStatus.CANCELLED);
+            } catch (Exception ignored) {
+                usedCodes = Set.of();
+            }
+        }
+        final Set<String> usedSet = usedCodes;
         return voucherRepository.findByActiveTrueAndExpiresAtAfterOrderByDiscountValueDesc(LocalDateTime.now())
                 .stream()
                 .filter(v -> v.getUsedCount() < v.getUsageLimit())
-                .map(this::toDto)
+                .map(v -> toDto(v, usedSet.contains(v.getCode().toUpperCase(Locale.ROOT))))
                 .toList();
     }
 
@@ -150,6 +180,13 @@ public class VoucherService {
             throw new BadRequestException("Mã này dành cho thành viên hạng "
                     + voucher.getMinTier().getDisplayName() + " trở lên");
         }
+
+        if (orderRepository != null && user != null && user.getId() != null
+                && orderRepository.existsByUserIdAndVoucherCodeIgnoreCaseAndStatusNot(
+                        user.getId(), voucher.getCode(), OrderStatus.CANCELLED)) {
+            throw new BadRequestException("Bạn đã sử dụng mã giảm giá '" + voucher.getCode()
+                    + "' rồi. Mỗi tài khoản chỉ được dùng 1 lần cho mỗi mã.");
+        }
         return voucher;
     }
 
@@ -195,6 +232,10 @@ public class VoucherService {
     }
 
     public VoucherDto toDto(Voucher v) {
+        return toDto(v, false);
+    }
+
+    public VoucherDto toDto(Voucher v, boolean usedByCurrentUser) {
         return new VoucherDto(
                 v.getId(),
                 v.getCode(),
@@ -206,7 +247,8 @@ public class VoucherService {
                 v.getMinTier().name(),
                 v.getUsageLimit(),
                 v.getUsedCount(),
-                v.getExpiresAt()
+                v.getExpiresAt(),
+                usedByCurrentUser
         );
     }
 

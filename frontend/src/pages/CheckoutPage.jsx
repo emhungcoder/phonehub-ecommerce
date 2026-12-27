@@ -62,7 +62,7 @@ export default function CheckoutPage() {
       .get('/vouchers/active')
       .then((res) => setActiveVouchers(res.data || []))
       .catch(() => {});
-  }, []);
+  }, [user?.id]);
 
   const voucherDiscount = Number(appliedVoucher?.discountAmount || 0);
   const maxUsablePoints = Math.min(
@@ -372,21 +372,32 @@ export default function CheckoutPage() {
 
               {activeVouchers.length > 0 && (
                 <div className="flex flex-wrap gap-2">
-                  {activeVouchers.map((v) => (
-                    <button
-                      key={v.id}
-                      type="button"
-                      onClick={() => handleValidateVoucher(v.code)}
-                      className={`px-3 py-1.5 rounded-xl border text-xs font-bold transition-all ${
-                        appliedVoucher?.code === v.code
-                          ? 'bg-blue-50 border-[#2563EB] text-[#2563EB]'
-                          : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-blue-300'
-                      }`}
-                      title={v.description}
-                    >
-                      {v.code}
-                    </button>
-                  ))}
+                  {activeVouchers.map((v) => {
+                    const alreadyUsed = Boolean(v.usedByCurrentUser);
+                    return (
+                      <button
+                        key={v.id}
+                        type="button"
+                        disabled={alreadyUsed}
+                        onClick={() => !alreadyUsed && handleValidateVoucher(v.code)}
+                        className={`px-3 py-1.5 rounded-xl border text-xs font-bold transition-all ${
+                          alreadyUsed
+                            ? 'bg-slate-100 border-slate-200 text-slate-400 line-through cursor-not-allowed'
+                            : appliedVoucher?.code === v.code
+                            ? 'bg-blue-50 border-[#2563EB] text-[#2563EB]'
+                            : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-blue-300'
+                        }`}
+                        title={
+                          alreadyUsed
+                            ? 'Bạn đã sử dụng mã này rồi (mỗi tài khoản chỉ dùng 1 lần)'
+                            : v.description
+                        }
+                      >
+                        {v.code}
+                        {alreadyUsed ? ' (Đã dùng)' : ''}
+                      </button>
+                    );
+                  })}
                 </div>
               )}
             </div>

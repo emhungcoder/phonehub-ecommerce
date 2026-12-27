@@ -1,9 +1,12 @@
 package com.phonehub.service;
 
+import com.phonehub.dto.VoucherDto;
 import com.phonehub.entity.MembershipTier;
+import com.phonehub.entity.OrderStatus;
 import com.phonehub.entity.User;
 import com.phonehub.entity.Voucher;
 import com.phonehub.exception.BadRequestException;
+import com.phonehub.repository.OrderRepository;
 import com.phonehub.repository.VoucherRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -13,9 +16,12 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -27,11 +33,14 @@ class VoucherServiceTest {
     @Mock
     private UserService userService;
 
+    @Mock
+    private OrderRepository orderRepository;
+
     private VoucherService voucherService;
 
     @BeforeEach
     void setUp() {
-        voucherService = new VoucherService(voucherRepository, userService);
+        voucherService = new VoucherService(voucherRepository, userService, null, orderRepository);
     }
 
     @Test
@@ -135,5 +144,50 @@ class VoucherServiceTest {
         when(voucherRepository.findByCodeIgnoreCase("WELCOME")).thenReturn(Optional.of(welcome));
         assertDoesNotThrow(() ->
                 voucherService.findAndValidateOrThrow("WELCOME", BigDecimal.valueOf(1_000_000L), newUser));
+    }
+
+    @Test
+    void voucherCanOnlyBeUsedOncePerAccountUntilOrderCancelled() {
+        Voucher v = new Voucher();
+        v.setId(1L);
+        v.setCode("WELCOME500K");
+        v.setDescription("Giảm 500K");
+        v.setDiscountType(Voucher.DiscountType.FIXED);
+        v.setDiscountValue(BigDecimal.valueOf(500_000L));
+        v.setMinOrderAmount(BigDecimal.valueOf(5_000_000L));
+        v.setMinTier(MembershipTier.MEMBER);
+        v.setUsageLimit(100);
+        v.setUsedCount(1);
+        v.setExpiresAt(LocalDateTime.now().plusDays(30));
+        v.setActive(true);
+
+        User user = new User();
+        user.setId(10L);
+        user.setEmail("user@phonehub.vn");
+        user.setMembershipTier(MembershipTier.MEMBER);
+
+        when(voucherRepository.findByCodeIgnoreCase("WELCOME500K")).thenReturn(Optional.of(v));
+        when(orderRepository.existsByUserIdAndVoucherCodeIgnoreCaseAndStatusNot(
+                10L, "WELCOME500K", OrderStatus.CANCELLED)).thenReturn(true);
+
+        assertThrows(BadRequestException.class,
+                () -> voucherService.findAndValidateOrThrow("WELCOME500K", BigDecimal.valueOf(10_000_000L), user));
+
+        // If previous order was cancelled, reuse is permitted
+        when(orderRepository.existsByUserIdAndVoucherCodeIgnoreCaseAndStatusNot(
+                10L, "WELCOME500K", OrderStatus.CANCELLED)).thenReturn(false);
+        assertDoesNotThrow(() ->
+                voucherService.findAndValidateOrThrow("WELCOME500K", BigDecimal.valueOf(10_000_000L), user));
+
+        // getActiveVouchers marks usedByCurrentUser accurately
+        when(userService.getEntityByEmail("user@phonehub.vn")).thenReturn(user);
+        when(orderRepository.findUsedVoucherCodesByUserIdExcludingStatus(10L, OrderStatus.CANCELLED))
+                .thenReturn(Set.of("WELCOME500K"));
+        when(voucherRepository.findByActiveTrueAndExpiresAtAfterOrderByDiscountValueDesc(any(LocalDateTime.class)))
+                .thenReturn(List.of(v));
+
+        List<VoucherDto> active = voucherService.getActiveVouchers("user@phonehub.vn");
+        assertEquals(1, active.size());
+        assertTrue(active.get(0).usedByCurrentUser());
     }
 }

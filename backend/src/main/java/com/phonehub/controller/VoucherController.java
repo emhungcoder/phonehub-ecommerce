@@ -22,8 +22,10 @@ public class VoucherController {
     }
 
     @GetMapping("/active")
-    public ResponseEntity<List<VoucherDto>> getActiveVouchers() {
-        return ResponseEntity.ok(voucherService.getActiveVouchers());
+    public ResponseEntity<List<VoucherDto>> getActiveVouchers(Authentication authentication) {
+        return ResponseEntity.ok(voucherService.getActiveVouchers(
+                authentication != null ? authentication.getName() : null
+        ));
     }
 
     @PostMapping("/validate")

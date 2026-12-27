@@ -12,6 +12,7 @@ import org.springframework.data.repository.query.Param;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 public interface OrderRepository extends JpaRepository<Order, Long> {
 
@@ -32,6 +33,18 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     long countByStatusAndAssignedToEmailIsNull(OrderStatus status);
 
     long countByRefundStatus(RefundStatus refundStatus);
+
+    boolean existsByUserIdAndVoucherCodeIgnoreCaseAndStatusNot(
+            Long userId,
+            String voucherCode,
+            OrderStatus excludedStatus
+    );
+
+    @Query("SELECT DISTINCT UPPER(o.voucherCode) FROM Order o WHERE o.user.id = :userId AND o.voucherCode IS NOT NULL AND o.status <> :excludedStatus")
+    Set<String> findUsedVoucherCodesByUserIdExcludingStatus(
+            @Param("userId") Long userId,
+            @Param("excludedStatus") OrderStatus excludedStatus
+    );
 
     @Query("SELECT COALESCE(SUM(o.totalAmount), 0) FROM Order o WHERE o.status <> :cancelledStatus")
     BigDecimal sumTotalRevenueExcludingStatus(@Param("cancelledStatus") OrderStatus cancelledStatus);
