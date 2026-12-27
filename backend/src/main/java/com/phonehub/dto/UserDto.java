@@ -10,6 +10,7 @@ public class UserDto {
     private String phone;
     private String address;
     private String role;
+    private boolean emailVerified;
     private Integer loyaltyPoints;
     private BigDecimal totalSpent;
     private String membershipTier;
@@ -33,6 +34,9 @@ public class UserDto {
 
     public String getRole() { return role; }
     public void setRole(String role) { this.role = role; }
+
+    public boolean isEmailVerified() { return emailVerified; }
+    public void setEmailVerified(boolean emailVerified) { this.emailVerified = emailVerified; }
 
     public Integer getLoyaltyPoints() { return loyaltyPoints; }
     public void setLoyaltyPoints(Integer loyaltyPoints) { this.loyaltyPoints = loyaltyPoints; }

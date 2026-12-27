@@ -19,6 +19,9 @@ import {
   Share2,
   CheckCircle2,
   Search,
+  Smartphone,
+  PlugZap,
+  AlertCircle,
 } from 'lucide-react';
 import axiosClient from '../api/axiosClient';
 import { useCompare } from '../context/CompareContext';
@@ -26,22 +29,35 @@ import { useCart } from '../context/CartContext';
 import { useToast } from '../context/ToastContext';
 import ProductImage from '../components/ProductImage';
 import EmptyState from '../components/EmptyState';
-import { formatVND, getApiErrorMessage } from '../utils/format';
+import {
+  ACCESSORY_CATEGORIES,
+  CATEGORY_MAP,
+  formatVND,
+  getApiErrorMessage,
+} from '../utils/format';
 
 const CHART_COLORS = ['#2563EB', '#F97316', '#10B981'];
+const normCat = (p) => (p?.category || 'PHONE').toUpperCase();
 
 export default function ComparePage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const { compareItems } = useCompare();
+  const { compareItems, clearCompare } = useCompare();
   const { addToCart } = useCart();
   const toast = useToast();
 
   const [allProducts, setAllProducts] = useState([]);
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [compareError, setCompareError] = useState('');
   const [onlyDiff, setOnlyDiff] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerQuery, setPickerQuery] = useState('');
+
+  const [compareMode, setCompareMode] = useState('PHONE'); // PHONE | ACCESSORY
+  const [accessoryCategory, setAccessoryCategory] = useState('CHARGER');
+
+  const activeCategory = compareMode === 'PHONE' ? 'PHONE' : accessoryCategory;
+  const activeCategoryLabel = CATEGORY_MAP[activeCategory]?.shortLabel || 'Điện thoại';
 
   // Parse IDs from URL (?ids=1,2,3) or fall back to CompareContext
   const idsFromUrl = useMemo(() => {
@@ -61,29 +77,57 @@ export default function ComparePage() {
     }
   }, [idsFromUrl.length, compareItems, setSearchParams]);
 
-  // Load catalog for product picker
+  // Load full catalog (phones + accessories) for picker & quick suggestions
   useEffect(() => {
     axiosClient
-      .get('/products', { params: { size: 40 } })
+      .get('/products', { params: { size: 48 } })
       .then((res) => setAllProducts(res.data?.content || []))
       .catch(() => {});
   }, []);
+
+  // When URL has only 1 ID, infer the mode/sub-category from the loaded catalog
+  useEffect(() => {
+    if (idsFromUrl.length !== 1 || allProducts.length === 0) return;
+    const item = allProducts.find((p) => p.id === idsFromUrl[0]);
+    if (!item) return;
+    const cat = normCat(item);
+    if (cat === 'PHONE') {
+      setCompareMode('PHONE');
+    } else {
+      setCompareMode('ACCESSORY');
+      setAccessoryCategory(cat);
+    }
+  }, [idsFromUrl, allProducts]);
 
   // Load comparison report from backend
   useEffect(() => {
     if (idsFromUrl.length < 2) {
       setData(null);
+      setCompareError('');
       return;
     }
     let mounted = true;
     setLoading(true);
+    setCompareError('');
     axiosClient
       .get('/compare', { params: { ids: idsFromUrl.join(',') } })
       .then((res) => {
-        if (mounted) setData(res.data);
+        if (!mounted) return;
+        const payload = res.data;
+        setData(payload);
+        if (payload?.category === 'PHONE') {
+          setCompareMode('PHONE');
+        } else if (payload?.category) {
+          setCompareMode('ACCESSORY');
+          setAccessoryCategory(payload.category);
+        }
       })
       .catch((err) => {
-        if (mounted) toast.error(getApiErrorMessage(err));
+        if (!mounted) return;
+        const msg = getApiErrorMessage(err);
+        setData(null);
+        setCompareError(msg);
+        toast.error(msg);
       })
       .finally(() => {
         if (mounted) setLoading(false);
@@ -95,11 +139,51 @@ export default function ComparePage() {
 
   const updateIds = (nextIds) => {
     const clean = Array.from(new Set(nextIds)).slice(0, 3);
+    setCompareError('');
     if (clean.length === 0) {
       setSearchParams({});
     } else {
       setSearchParams({ ids: clean.join(',') });
     }
+  };
+
+  const handleResetCompare = () => {
+    clearCompare();
+    setData(null);
+    setCompareError('');
+    setSearchParams({});
+  };
+
+  const clearIdsIfCategoryMismatch = (targetCat) => {
+    setCompareError('');
+    if (idsFromUrl.length === 0) return;
+    const currentCats = idsFromUrl
+      .map((id) => {
+        const found =
+          data?.products?.find((p) => p.id === id) || allProducts.find((p) => p.id === id);
+        return found ? normCat(found) : null;
+      })
+      .filter(Boolean);
+    const matchesTarget =
+      currentCats.length > 0 && currentCats.every((c) => c === targetCat);
+    if (!matchesTarget) {
+      setData(null);
+      setSearchParams({});
+    }
+  };
+
+  const handleSwitchMode = (nextMode) => {
+    if (nextMode === compareMode) return;
+    setCompareMode(nextMode);
+    const targetCat = nextMode === 'PHONE' ? 'PHONE' : accessoryCategory;
+    clearIdsIfCategoryMismatch(targetCat);
+  };
+
+  const handleSwitchAccessoryCategory = (nextCat) => {
+    if (nextCat === accessoryCategory && compareMode === 'ACCESSORY') return;
+    setCompareMode('ACCESSORY');
+    setAccessoryCategory(nextCat);
+    clearIdsIfCategoryMismatch(nextCat);
   };
 
   const handleAddProduct = (productId) => {
@@ -133,15 +217,33 @@ export default function ComparePage() {
     return onlyDiff ? data.specRows.filter((r) => r.different) : data.specRows;
   }, [data, onlyDiff]);
 
-  const filteredPickerProducts = allProducts.filter(
+  const eligibleProducts = useMemo(
+    () => allProducts.filter((p) => normCat(p) === activeCategory),
+    [allProducts, activeCategory]
+  );
+
+  const accessoryCategoryCounts = useMemo(() => {
+    const counts = {};
+    ACCESSORY_CATEGORIES.forEach((c) => {
+      counts[c.key] = allProducts.filter((p) => normCat(p) === c.key).length;
+    });
+    return counts;
+  }, [allProducts]);
+
+  const filteredPickerProducts = eligibleProducts.filter(
     (p) =>
       !idsFromUrl.includes(p.id) &&
       (p.name.toLowerCase().includes(pickerQuery.toLowerCase()) ||
         p.brand.toLowerCase().includes(pickerQuery.toLowerCase()))
   );
 
+  const headingTitle =
+    compareMode === 'PHONE'
+      ? 'So sánh điện thoại chuyên sâu'
+      : `So sánh ${activeCategoryLabel} chuyên sâu`;
+
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 animate-fade-in-up">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6 animate-fade-in-up">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
@@ -150,15 +252,15 @@ export default function ComparePage() {
             CÔNG CỤ SO SÁNH PRO
           </span>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900">
-            So sánh điện thoại chuyên sâu
+            {headingTitle}
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            Đặt 2–3 mẫu máy cạnh nhau với biểu đồ Radar 5 tiêu chí và tự động làm nổi bật thông số trội hơn
+            Chỉ so sánh các sản phẩm cùng loại / cùng công dụng để biểu đồ Radar và bảng thông số chính xác nhất.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          {idsFromUrl.length >= 2 && (
+          {idsFromUrl.length >= 2 && data && (
             <button
               type="button"
               onClick={handleShareLink}
@@ -171,66 +273,176 @@ export default function ComparePage() {
           {idsFromUrl.length < 3 && (
             <button
               type="button"
-              onClick={() => setPickerOpen(true)}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#2563EB] to-indigo-600 text-white text-xs sm:text-sm font-bold shadow-md shadow-blue-500/20 hover:brightness-105"
+              disabled={eligibleProducts.length === 0}
+              onClick={() => {
+                setPickerQuery('');
+                setPickerOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#2563EB] to-indigo-600 disabled:opacity-50 text-white text-xs sm:text-sm font-bold shadow-md shadow-blue-500/20 hover:brightness-105"
             >
               <Plus className="w-4 h-4" />
-              Thêm máy so sánh ({idsFromUrl.length}/3)
+              Thêm {activeCategoryLabel} ({idsFromUrl.length}/3)
             </button>
           )}
         </div>
       </div>
 
-      {/* Empty / Needs 2 phones state */}
-      {idsFromUrl.length < 2 ? (
+      {/* Mode Switcher: Điện thoại vs Phụ kiện (with same-function sub-category pills) */}
+      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="inline-flex rounded-xl bg-slate-100 p-1">
+            <button
+              type="button"
+              onClick={() => handleSwitchMode('PHONE')}
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all ${
+                compareMode === 'PHONE'
+                  ? 'bg-white text-[#2563EB] shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Smartphone className="w-4 h-4" />
+              So sánh Điện thoại
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSwitchMode('ACCESSORY')}
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all ${
+                compareMode === 'ACCESSORY'
+                  ? 'bg-white text-[#2563EB] shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <PlugZap className="w-4 h-4" />
+              So sánh Phụ kiện
+            </button>
+          </div>
+
+          <span className="text-xs font-semibold text-slate-500">
+            Đang chọn nhóm:{' '}
+            <strong className="text-slate-900">{activeCategoryLabel}</strong>{' '}
+            ({eligibleProducts.length} sản phẩm khả dụng)
+          </span>
+        </div>
+
+        {compareMode === 'ACCESSORY' && (
+          <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center gap-2">
+            <span className="text-xs font-bold text-slate-400 mr-1">Chọn công dụng:</span>
+            {ACCESSORY_CATEGORIES.map((cat) => {
+              const count = accessoryCategoryCounts[cat.key] || 0;
+              const active = accessoryCategory === cat.key;
+              return (
+                <button
+                  key={cat.key}
+                  type="button"
+                  onClick={() => handleSwitchAccessoryCategory(cat.key)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ${
+                    active
+                      ? 'bg-[#2563EB] text-white border-[#2563EB] shadow-xs'
+                      : 'bg-slate-50 text-slate-600 border-slate-200 hover:border-blue-300 hover:text-[#2563EB]'
+                  }`}
+                >
+                  {CATEGORY_MAP[cat.key]?.shortLabel || cat.label}{' '}
+                  <span className={active ? 'text-blue-100' : 'text-slate-400'}>({count})</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Mismatch / Validation Error Banner */}
+      {compareError && (
+        <div className="rounded-2xl bg-rose-50 border border-rose-200 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <AlertCircle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+            <div>
+              <p className="text-sm font-extrabold text-rose-900">Không thể so sánh các sản phẩm này</p>
+              <p className="text-xs sm:text-sm text-rose-700 mt-0.5">{compareError}</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={handleResetCompare}
+            className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shrink-0"
+          >
+            Đặt lại so sánh
+          </button>
+        </div>
+      )}
+
+      {/* Empty / Needs 2 items state */}
+      {idsFromUrl.length < 2 && !compareError ? (
         <div className="space-y-6">
           <EmptyState
             icon={Scale}
             title={
-              idsFromUrl.length === 1
-                ? 'Chọn thêm ít nhất 1 điện thoại nữa để bắt đầu so sánh'
-                : 'Chọn 2–3 mẫu điện thoại để so sánh trực quan'
+              eligibleProducts.length < 2
+                ? `Nhóm ${activeCategoryLabel} hiện có ${eligibleProducts.length} sản phẩm`
+                : idsFromUrl.length === 1
+                ? `Chọn thêm ít nhất 1 ${activeCategoryLabel} nữa để bắt đầu so sánh`
+                : `Chọn 2–3 ${activeCategoryLabel} cùng loại để so sánh trực quan`
             }
-            description="Bạn có thể bấm nút Thêm máy so sánh bên dưới hoặc chọn nhanh các cặp flagship phổ biến."
-            actionLabel="Chọn điện thoại so sánh"
-            onAction={() => setPickerOpen(true)}
+            description={
+              eligibleProducts.length < 2
+                ? `Cần tối thiểu 2 sản phẩm thuộc nhóm ${activeCategoryLabel} để so sánh. Bạn hãy chọn nhóm phụ kiện khác có từ 2 sản phẩm trở lên (VD: Cục sạc, Dây sạc, Pin dự phòng, Ốp lưng).`
+                : `Hệ thống chỉ hiển thị các sản phẩm thuộc nhóm ${activeCategoryLabel} để tránh so sánh khập khiễng khác công dụng.`
+            }
+            actionLabel={
+              eligibleProducts.length >= 2
+                ? `Chọn ${activeCategoryLabel} so sánh`
+                : 'Chuyển sang so sánh Điện thoại'
+            }
+            onAction={() => {
+              if (eligibleProducts.length >= 2) {
+                setPickerQuery('');
+                setPickerOpen(true);
+              } else {
+                handleSwitchMode('PHONE');
+              }
+            }}
           />
 
-          {/* Quick Suggested Comparisons */}
-          {allProducts.length >= 3 && (
+          {/* Quick Suggested Comparisons from activeCategory */}
+          {eligibleProducts.length >= 2 && (
             <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6">
               <h3 className="text-sm font-extrabold text-slate-900 mb-4">
-                Gợi ý kèo so sánh hot nhất
+                Gợi ý kèo so sánh {activeCategoryLabel}
               </h3>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                 <button
                   type="button"
-                  onClick={() => updateIds([allProducts[0].id, allProducts[2].id])}
+                  onClick={() => updateIds([eligibleProducts[0].id, eligibleProducts[1].id])}
                   className="p-4 rounded-2xl border border-slate-200 hover:border-[#2563EB] hover:bg-blue-50/40 text-left transition-all flex items-center justify-between gap-3"
                 >
                   <div>
                     <p className="text-sm font-extrabold text-slate-900">
-                      {allProducts[0].name} vs {allProducts[2].name}
+                      {eligibleProducts[0].name} vs {eligibleProducts[1].name}
                     </p>
-                    <p className="text-xs text-slate-500 mt-0.5">Đại chiến Flagship đầu bảng</p>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      So sánh 2 mẫu {activeCategoryLabel} nổi bật
+                    </p>
                   </div>
                   <Scale className="w-5 h-5 text-[#2563EB] shrink-0" />
                 </button>
-                {allProducts.length >= 5 && (
+                {eligibleProducts.length >= 3 && (
                   <button
                     type="button"
                     onClick={() =>
-                      updateIds([allProducts[0].id, allProducts[2].id, allProducts[4].id])
+                      updateIds([
+                        eligibleProducts[0].id,
+                        eligibleProducts[1].id,
+                        eligibleProducts[2].id,
+                      ])
                     }
                     className="p-4 rounded-2xl border border-slate-200 hover:border-[#2563EB] hover:bg-blue-50/40 text-left transition-all flex items-center justify-between gap-3"
                   >
                     <div>
                       <p className="text-sm font-extrabold text-slate-900">
-                        So sánh bộ 3: {allProducts[0].brand} • {allProducts[2].brand} •{' '}
-                        {allProducts[4].brand}
+                        So sánh bộ 3: {eligibleProducts[0].brand} • {eligibleProducts[1].brand} •{' '}
+                        {eligibleProducts[2].brand}
                       </p>
                       <p className="text-xs text-slate-500 mt-0.5">
-                        Đọ sức Camera, Pin, Hiệu năng & Màn hình
+                        Đọ thông số, tính năng &amp; tầm giá {activeCategoryLabel}
                       </p>
                     </div>
                     <Scale className="w-5 h-5 text-[#F97316] shrink-0" />
@@ -240,7 +452,7 @@ export default function ComparePage() {
             </div>
           )}
         </div>
-      ) : loading || !data ? (
+      ) : compareError ? null : loading || !data ? (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
           {[1, 2, 3].map((i) => (
             <div key={i} className="h-72 rounded-2xl skeleton-shimmer" />
@@ -264,7 +476,7 @@ export default function ComparePage() {
                   type="button"
                   onClick={() => handleRemoveProduct(p.id)}
                   className="absolute top-3 right-3 p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
-                  title="Bỏ máy này"
+                  title="Bỏ sản phẩm này"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -272,7 +484,9 @@ export default function ComparePage() {
                 <Link to={`/products/${p.id}`} className="w-36 h-36 p-2 mb-3">
                   <ProductImage src={p.thumbnail} alt={p.name} />
                 </Link>
-                <span className="text-[11px] font-bold uppercase text-slate-400">{p.brand}</span>
+                <span className="text-[11px] font-bold uppercase text-slate-400">
+                  {p.brand} • {data.categoryLabel || activeCategoryLabel}
+                </span>
                 <Link
                   to={`/products/${p.id}`}
                   className="text-base font-extrabold text-slate-900 hover:text-[#2563EB] mt-0.5 line-clamp-1"
@@ -300,13 +514,18 @@ export default function ComparePage() {
             {data.products.length < 3 && (
               <button
                 type="button"
-                onClick={() => setPickerOpen(true)}
+                onClick={() => {
+                  setPickerQuery('');
+                  setPickerOpen(true);
+                }}
                 className="min-h-[260px] rounded-2xl border-2 border-dashed border-slate-300 hover:border-[#2563EB] hover:bg-blue-50/30 flex flex-col items-center justify-center gap-2 text-slate-500 hover:text-[#2563EB] transition-all"
               >
                 <div className="w-12 h-12 rounded-2xl bg-slate-100 flex items-center justify-center">
                   <Plus className="w-6 h-6" />
                 </div>
-                <span className="text-sm font-bold">Thêm điện thoại thứ 3</span>
+                <span className="text-sm font-bold">
+                  Thêm {data.categoryLabel || activeCategoryLabel} thứ 3
+                </span>
               </button>
             )}
           </div>
@@ -319,7 +538,9 @@ export default function ComparePage() {
                   Biểu đồ Radar 5 tiêu chí đánh giá
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Thang điểm 0–100 chuẩn hóa dựa trên cấu hình thực tế & giá bán tại PhoneHub
+                  {data.compareType === 'PHONE'
+                    ? 'Thang điểm 0–100 chuẩn hóa dựa trên cấu hình thực tế & giá bán tại PhoneHub'
+                    : `Thang điểm 0–100 chuẩn hóa dành riêng cho nhóm ${data.categoryLabel}`}
                 </p>
               </div>
             </div>
@@ -356,7 +577,6 @@ export default function ComparePage() {
             <div className="px-6 py-4 bg-slate-50/80 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
               <h2 className="text-lg font-extrabold text-slate-900">Bảng so sánh chi tiết</h2>
 
-              {/* Toggle Switch: Only show differences */}
               <button
                 type="button"
                 onClick={() => setOnlyDiff((v) => !v)}
@@ -381,7 +601,7 @@ export default function ComparePage() {
               <table className="w-full text-left text-sm">
                 <thead className="bg-slate-50/50 border-b border-slate-100">
                   <tr>
-                    <th className="px-5 py-3.5 text-xs font-extrabold uppercase text-slate-500 w-44">
+                    <th className="px-5 py-3.5 text-xs font-extrabold uppercase text-slate-500 w-48">
                       Thông số
                     </th>
                     {data.products.map((p, idx) => (
@@ -430,12 +650,19 @@ export default function ComparePage() {
         </>
       )}
 
-      {/* Product Picker Modal */}
+      {/* Product Picker Modal (Strictly scoped to activeCategory) */}
       {pickerOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
           <div className="bg-white rounded-3xl max-w-lg w-full max-h-[82vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden animate-fade-in-up">
             <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
-              <h3 className="text-base font-extrabold text-slate-900">Chọn điện thoại để so sánh</h3>
+              <div>
+                <h3 className="text-base font-extrabold text-slate-900">
+                  Chọn {activeCategoryLabel} để so sánh
+                </h3>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Chỉ hiển thị các sản phẩm cùng loại để đảm bảo kết quả so sánh chính xác.
+                </p>
+              </div>
               <button
                 type="button"
                 onClick={() => setPickerOpen(false)}
@@ -451,29 +678,35 @@ export default function ComparePage() {
                   type="text"
                   value={pickerQuery}
                   onChange={(e) => setPickerQuery(e.target.value)}
-                  placeholder="Tìm tên máy hoặc hãng..."
+                  placeholder={`Tìm ${activeCategoryLabel} theo tên hoặc hãng...`}
                   className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm outline-none focus:bg-white focus:border-[#2563EB]"
                 />
               </div>
             </div>
             <div className="overflow-y-auto divide-y divide-slate-100 p-2">
-              {filteredPickerProducts.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => handleAddProduct(p.id)}
-                  className="w-full flex items-center gap-3 p-3 rounded-xl hover:bg-blue-50/70 text-left transition-colors"
-                >
-                  <div className="w-12 h-12 rounded-xl bg-slate-50 p-1 shrink-0 overflow-hidden">
-                    <ProductImage src={p.thumbnail} alt={p.name} iconClassName="w-5 h-5 text-slate-300" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-bold text-slate-900 truncate">{p.name}</p>
-                    <p className="text-xs font-extrabold text-[#EF4444]">{formatVND(p.price)}</p>
-                  </div>
-                  <CheckCircle2 className="w-5 h-5 text-slate-300" />
-                </button>
-              ))}
+              {filteredPickerProducts.length === 0 ? (
+                <div className="p-8 text-center text-xs text-slate-400">
+                  Không còn sản phẩm {activeCategoryLabel} nào phù hợp để thêm.
+                </div>
+              ) : (
+                filteredPickerProducts.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => handleAddProduct(p.id)}
+                    className="w-full flex items-center gap-3 p-3 rounded-xl hover:bg-blue-50/70 text-left transition-colors"
+                  >
+                    <div className="w-12 h-12 rounded-xl bg-slate-50 p-1 shrink-0 overflow-hidden">
+                      <ProductImage src={p.thumbnail} alt={p.name} iconClassName="w-5 h-5 text-slate-300" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-bold text-slate-900 truncate">{p.name}</p>
+                      <p className="text-xs font-extrabold text-[#EF4444]">{formatVND(p.price)}</p>
+                    </div>
+                    <CheckCircle2 className="w-5 h-5 text-slate-300" />
+                  </button>
+                ))
+              )}
             </div>
           </div>
         </div>

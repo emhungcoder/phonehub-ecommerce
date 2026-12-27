@@ -4,9 +4,12 @@ import com.phonehub.dto.WarrantyDto;
 import com.phonehub.entity.DeviceWarranty;
 import com.phonehub.entity.Order;
 import com.phonehub.entity.OrderItem;
+import com.phonehub.entity.Product;
 import com.phonehub.entity.User;
 import com.phonehub.exception.ResourceNotFoundException;
 import com.phonehub.repository.DeviceWarrantyRepository;
+import com.phonehub.repository.ProductRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,11 +24,22 @@ public class WarrantyService {
 
     private final DeviceWarrantyRepository warrantyRepository;
     private final UserService userService;
+    private final ProductRepository productRepository;
     private final Random random = new Random();
 
     public WarrantyService(DeviceWarrantyRepository warrantyRepository, UserService userService) {
+        this(warrantyRepository, userService, null);
+    }
+
+    @Autowired
+    public WarrantyService(
+            DeviceWarrantyRepository warrantyRepository,
+            UserService userService,
+            ProductRepository productRepository
+    ) {
         this.warrantyRepository = warrantyRepository;
         this.userService = userService;
+        this.productRepository = productRepository;
     }
 
     /**
@@ -42,7 +56,7 @@ public class WarrantyService {
         List<DeviceWarranty> created = new ArrayList<>();
 
         for (OrderItem item : order.getItems()) {
-            if ("ACCESSORY".equalsIgnoreCase(item.getItemType())) {
+            if (!isEligiblePhoneItem(item)) {
                 continue;
             }
             int qty = item.getQuantity() != null ? item.getQuantity() : 1;
@@ -66,6 +80,23 @@ public class WarrantyService {
             }
         }
         return created;
+    }
+
+    /**
+     * Chỉ cấp mã IMEI cho điện thoại (bỏ qua phụ kiện combo ACCESSORY, phụ kiện độc lập PRODUCT_ACCESSORY
+     * và dữ liệu cũ có itemType=PHONE nhưng product.category != PHONE).
+     */
+    private boolean isEligiblePhoneItem(OrderItem item) {
+        if (item.getItemType() != null && !"PHONE".equalsIgnoreCase(item.getItemType())) {
+            return false;
+        }
+        if (productRepository != null && item.getProductId() != null) {
+            Product product = productRepository.findById(item.getProductId()).orElse(null);
+            if (product != null && product.getCategory() != null && !"PHONE".equalsIgnoreCase(product.getCategory())) {
+                return false;
+            }
+        }
+        return true;
     }
 
     @Transactional(readOnly = true)

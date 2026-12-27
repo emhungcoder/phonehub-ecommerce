@@ -97,4 +97,43 @@ class VoucherServiceTest {
         assertThrows(BadRequestException.class,
                 () -> voucherService.findAndValidateOrThrow("OLD", BigDecimal.valueOf(10_000_000L), user));
     }
+
+    @Test
+    void membershipTierThresholdsAndNewMemberVoucherEligibility() {
+        assertEquals(MembershipTier.MEMBER, MembershipTier.resolveFromSpent(null));
+        assertEquals(MembershipTier.MEMBER, MembershipTier.resolveFromSpent(BigDecimal.ZERO));
+        assertEquals(MembershipTier.MEMBER, MembershipTier.resolveFromSpent(BigDecimal.valueOf(4_999_999L)));
+        assertEquals(MembershipTier.SILVER, MembershipTier.resolveFromSpent(BigDecimal.valueOf(5_000_000L)));
+        assertEquals(MembershipTier.GOLD, MembershipTier.resolveFromSpent(BigDecimal.valueOf(15_000_000L)));
+        assertEquals(MembershipTier.DIAMOND, MembershipTier.resolveFromSpent(BigDecimal.valueOf(50_000_000L)));
+
+        User newUser = new User();
+        assertEquals(MembershipTier.MEMBER, newUser.getMembershipTier());
+
+        Voucher silverVoucher = new Voucher();
+        silverVoucher.setCode("SILVER5");
+        silverVoucher.setMinOrderAmount(BigDecimal.ZERO);
+        silverVoucher.setMinTier(MembershipTier.SILVER);
+        silverVoucher.setUsageLimit(10);
+        silverVoucher.setUsedCount(0);
+        silverVoucher.setExpiresAt(LocalDateTime.now().plusDays(10));
+        silverVoucher.setActive(true);
+
+        when(voucherRepository.findByCodeIgnoreCase("SILVER5")).thenReturn(Optional.of(silverVoucher));
+        assertThrows(BadRequestException.class,
+                () -> voucherService.findAndValidateOrThrow("SILVER5", BigDecimal.valueOf(5_000_000L), newUser));
+
+        Voucher welcome = new Voucher();
+        welcome.setCode("WELCOME");
+        welcome.setMinOrderAmount(BigDecimal.ZERO);
+        welcome.setMinTier(MembershipTier.MEMBER);
+        welcome.setUsageLimit(10);
+        welcome.setUsedCount(0);
+        welcome.setExpiresAt(LocalDateTime.now().plusDays(10));
+        welcome.setActive(true);
+
+        when(voucherRepository.findByCodeIgnoreCase("WELCOME")).thenReturn(Optional.of(welcome));
+        assertDoesNotThrow(() ->
+                voucherService.findAndValidateOrThrow("WELCOME", BigDecimal.valueOf(1_000_000L), newUser));
+    }
 }

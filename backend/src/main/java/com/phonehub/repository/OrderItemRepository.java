@@ -18,7 +18,7 @@ public interface OrderItemRepository extends JpaRepository<OrderItem, Long> {
             SELECT i.productId, SUM(i.quantity), COALESCE(SUM(i.lineTotal), 0)
             FROM OrderItem i
             WHERE i.order.status <> :cancelledStatus
-              AND (i.itemType IS NULL OR i.itemType = 'PHONE')
+              AND (i.itemType IS NULL OR i.itemType <> 'ACCESSORY')
               AND i.productId IS NOT NULL
             GROUP BY i.productId
             """)

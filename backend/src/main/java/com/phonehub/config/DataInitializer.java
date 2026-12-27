@@ -43,6 +43,14 @@ public class DataInitializer implements CommandLineRunner {
 
     @Override
     public void run(String... args) {
+        // Fix legacy MySQL rows where Hibernate ALTER TABLE added `enabled BIT NOT NULL` defaulting to 0
+        List<User> existingUsers = userRepository.findAll();
+        if (!existingUsers.isEmpty() && existingUsers.stream().noneMatch(User::isEnabled)) {
+            existingUsers.forEach(u -> u.setEnabled(true));
+            userRepository.saveAll(existingUsers);
+            log.info("Migrated {} legacy user account(s) to enabled=true.", existingUsers.size());
+        }
+
         User admin = seedUser(
                 "Super Admin PhoneHub",
                 "admin@phonehub.vn",
@@ -51,9 +59,17 @@ public class DataInitializer implements CommandLineRunner {
                 "Tầng 12, Tòa nhà TechTower, Quận 1, TP. Hồ Chí Minh",
                 Role.ROLE_SUPER_ADMIN
         );
-        // Upgrade legacy ROLE_ADMIN seed account to ROLE_SUPER_ADMIN
+        // Upgrade legacy ROLE_ADMIN seed account to ROLE_SUPER_ADMIN and ensure Super Admin stays active
+        boolean adminDirty = false;
         if (admin.getRole() == Role.ROLE_ADMIN) {
             admin.setRole(Role.ROLE_SUPER_ADMIN);
+            adminDirty = true;
+        }
+        if (!admin.isEnabled()) {
+            admin.setEnabled(true);
+            adminDirty = true;
+        }
+        if (adminDirty) {
             userRepository.save(admin);
         }
 

@@ -1,5 +1,6 @@
 package com.phonehub.controller;
 
+import com.phonehub.dto.CancelOrderRequest;
 import com.phonehub.dto.CreateOrderRequest;
 import com.phonehub.dto.OrderDto;
 import com.phonehub.service.OrderService;
@@ -26,10 +27,11 @@ public class OrderController {
     @PostMapping
     public ResponseEntity<OrderDto> createOrder(
             Authentication authentication,
-            @Valid @RequestBody CreateOrderRequest request
+            @Valid @RequestBody CreateOrderRequest request,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey
     ) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(orderService.createOrder(authentication.getName(), request));
+                .body(orderService.createOrder(authentication.getName(), request, idempotencyKey));
     }
 
     @GetMapping("/my")
@@ -48,9 +50,10 @@ public class OrderController {
     @PatchMapping("/{id}/cancel")
     public ResponseEntity<OrderDto> cancelOrder(
             Authentication authentication,
-            @PathVariable Long id
+            @PathVariable Long id,
+            @Valid @RequestBody CancelOrderRequest request
     ) {
-        return ResponseEntity.ok(orderService.cancelUserOrder(authentication.getName(), id));
+        return ResponseEntity.ok(orderService.cancelUserOrder(authentication.getName(), id, request.getReason()));
     }
 
     @GetMapping("/{id}/invoice")

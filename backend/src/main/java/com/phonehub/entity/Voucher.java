@@ -38,7 +38,7 @@ public class Voucher {
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
-    private MembershipTier minTier = MembershipTier.SILVER;
+    private MembershipTier minTier = MembershipTier.MEMBER;
 
     @Column(nullable = false)
     private Integer usageLimit = 100;

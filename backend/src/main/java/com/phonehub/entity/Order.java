@@ -78,6 +78,41 @@ public class Order {
     private LocalDateTime completedAt;
     private LocalDateTime cancelledAt;
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 30)
+    private RefundStatus refundStatus = RefundStatus.NONE;
+
+    @Column(precision = 15, scale = 0)
+    private BigDecimal refundAmount = BigDecimal.ZERO;
+
+    @Column(length = 80)
+    private String refundTransactionCode;
+
+    private LocalDateTime refundedAt;
+
+    @Column(length = 120)
+    private String refundedBy;
+
+    @Column(length = 300)
+    private String cancelReason;
+
+    @Column(length = 120)
+    private String cancelledBy;
+
+    @Column(unique = true, length = 100)
+    private String idempotencyKey;
+
+    @Version
+    private Long version = 0L;
+
+    @Column(length = 150)
+    private String assignedToEmail;
+
+    @Column(length = 120)
+    private String assignedToName;
+
+    private LocalDateTime assignedAt;
+
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
     private List<OrderItem> items = new ArrayList<>();
 
@@ -172,6 +207,42 @@ public class Order {
 
     public LocalDateTime getCancelledAt() { return cancelledAt; }
     public void setCancelledAt(LocalDateTime cancelledAt) { this.cancelledAt = cancelledAt; }
+
+    public RefundStatus getRefundStatus() { return refundStatus; }
+    public void setRefundStatus(RefundStatus refundStatus) { this.refundStatus = refundStatus; }
+
+    public BigDecimal getRefundAmount() { return refundAmount; }
+    public void setRefundAmount(BigDecimal refundAmount) { this.refundAmount = refundAmount; }
+
+    public String getRefundTransactionCode() { return refundTransactionCode; }
+    public void setRefundTransactionCode(String refundTransactionCode) { this.refundTransactionCode = refundTransactionCode; }
+
+    public LocalDateTime getRefundedAt() { return refundedAt; }
+    public void setRefundedAt(LocalDateTime refundedAt) { this.refundedAt = refundedAt; }
+
+    public String getRefundedBy() { return refundedBy; }
+    public void setRefundedBy(String refundedBy) { this.refundedBy = refundedBy; }
+
+    public String getCancelReason() { return cancelReason; }
+    public void setCancelReason(String cancelReason) { this.cancelReason = cancelReason; }
+
+    public String getCancelledBy() { return cancelledBy; }
+    public void setCancelledBy(String cancelledBy) { this.cancelledBy = cancelledBy; }
+
+    public String getIdempotencyKey() { return idempotencyKey; }
+    public void setIdempotencyKey(String idempotencyKey) { this.idempotencyKey = idempotencyKey; }
+
+    public Long getVersion() { return version; }
+    public void setVersion(Long version) { this.version = version; }
+
+    public String getAssignedToEmail() { return assignedToEmail; }
+    public void setAssignedToEmail(String assignedToEmail) { this.assignedToEmail = assignedToEmail; }
+
+    public String getAssignedToName() { return assignedToName; }
+    public void setAssignedToName(String assignedToName) { this.assignedToName = assignedToName; }
+
+    public LocalDateTime getAssignedAt() { return assignedAt; }
+    public void setAssignedAt(LocalDateTime assignedAt) { this.assignedAt = assignedAt; }
 
     public List<OrderItem> getItems() { return items; }
     public void setItems(List<OrderItem> items) { this.items = items; }

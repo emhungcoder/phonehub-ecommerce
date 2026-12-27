@@ -11,9 +11,12 @@ import {
   CheckCircle2,
   Truck,
   Loader2,
+  X,
+  RefreshCcw,
 } from 'lucide-react';
 import axiosClient from '../api/axiosClient';
 import { useAuth } from '../context/AuthContext';
+import { useOrderNotifications } from '../context/OrderNotificationContext';
 import { useToast } from '../context/ToastContext';
 import ProductImage from '../components/ProductImage';
 import EmptyState from '../components/EmptyState';
@@ -26,14 +29,53 @@ import {
   getApiErrorMessage,
 } from '../utils/format';
 
+const CUSTOMER_CANCEL_REASONS = [
+  'Đổi ý không mua nữa',
+  'Muốn thay đổi sản phẩm hoặc màu sắc',
+  'Nhập nhầm địa chỉ / số điện thoại',
+  'Tìm thấy mức giá tốt hơn',
+];
+
 function OrderTimeline({ order }) {
   if (order.status === 'CANCELLED') {
+    const refundAmt = order.refundAmount > 0 ? order.refundAmount : order.totalAmount;
     return (
-      <div className="px-5 py-3 bg-rose-50/70 border-b border-rose-100 flex items-center gap-2 text-xs font-bold text-rose-700">
-        <XCircle className="w-4 h-4 shrink-0" />
-        <span>
-          Đơn hàng đã hủy {order.cancelledAt ? `lúc ${formatDateTime(order.cancelledAt)}` : ''} — Điểm thành viên & voucher (nếu có) đã được hoàn lại.
-        </span>
+      <div className="px-5 py-3.5 bg-rose-50/70 border-b border-rose-100 space-y-2 text-xs">
+        <div className="flex items-start gap-2 font-bold text-rose-700">
+          <XCircle className="w-4 h-4 shrink-0 mt-0.5" />
+          <div className="space-y-0.5">
+            <p>
+              Đơn hàng đã hủy {order.cancelledAt ? `lúc ${formatDateTime(order.cancelledAt)}` : ''}
+              {order.cancelledBy ? ` • bởi ${order.cancelledBy}` : ''}
+            </p>
+            {order.cancelReason && (
+              <p className="font-semibold text-rose-600">
+                Lý do hủy: &ldquo;{order.cancelReason}&rdquo;
+              </p>
+            )}
+            <p className="font-medium text-rose-600/90">
+              Điểm thành viên &amp; voucher (nếu có) đã được hoàn lại tự động.
+            </p>
+          </div>
+        </div>
+        {order.refundStatus === 'PENDING_REFUND' && (
+          <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 font-semibold">
+            <RefreshCcw className="w-3.5 h-3.5 shrink-0" />
+            <span>
+              Đang chờ hoàn tiền <strong>{formatVND(refundAmt)}</strong> — Bộ phận CSKH/kế toán đang xử lý hoàn tiền cho bạn.
+            </span>
+          </div>
+        )}
+        {order.refundStatus === 'REFUNDED' && (
+          <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold">
+            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+            <span>
+              Đã hoàn tiền <strong>{formatVND(refundAmt)}</strong>
+              {order.refundTransactionCode ? ` • Mã GD: ${order.refundTransactionCode}` : ''}
+              {order.refundedAt ? ` • ${formatDateTime(order.refundedAt)}` : ''}
+            </span>
+          </div>
+        )}
       </div>
     );
   }
@@ -86,10 +128,13 @@ function OrderTimeline({ order }) {
 
 export default function OrdersPage() {
   const { updateLocalUser } = useAuth();
+  const { unreadCount, markAllAsRead } = useOrderNotifications();
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [filterStatus, setFilterStatus] = useState('ALL');
   const [cancellingId, setCancellingId] = useState(null);
+  const [cancelTargetOrder, setCancelTargetOrder] = useState(null);
+  const [cancelReason, setCancelReason] = useState('');
   const [downloadingId, setDownloadingId] = useState(null);
   const toast = useToast();
 
@@ -107,19 +152,64 @@ export default function OrdersPage() {
 
   useEffect(() => {
     fetchOrders();
+    markAllAsRead();
   }, []);
 
-  const handleCancelOrder = async (orderId) => {
-    if (!window.confirm('Bạn có chắc chắn muốn hủy đơn hàng này? Điểm & voucher sẽ được hoàn lại tự động.')) return;
-    setCancellingId(orderId);
+  useEffect(() => {
+    if (unreadCount > 0) {
+      markAllAsRead();
+    }
+  }, [unreadCount, markAllAsRead]);
+
+  useEffect(() => {
+    const onOrderUpdated = (event) => {
+      axiosClient
+        .get('/orders/my')
+        .then((res) => setOrders(res.data || []))
+        .catch(() => {});
+      const status = event?.detail?.status;
+      if (status === 'COMPLETED' || status === 'CANCELLED') {
+        axiosClient
+          .get('/users/me')
+          .then((me) => updateLocalUser(me.data))
+          .catch(() => {});
+      }
+      markAllAsRead();
+    };
+    window.addEventListener('phonehub:user-order-updated', onOrderUpdated);
+    return () => window.removeEventListener('phonehub:user-order-updated', onOrderUpdated);
+  }, [markAllAsRead, updateLocalUser]);
+
+  const openCancelModal = (order) => {
+    setCancelTargetOrder(order);
+    setCancelReason('');
+  };
+
+  const handleConfirmCancelOrder = async (e) => {
+    e.preventDefault();
+    if (!cancelTargetOrder) return;
+    const trimmed = cancelReason.trim();
+    if (trimmed.length < 3) {
+      toast.error('Vui lòng nhập lý do hủy đơn (tối thiểu 3 ký tự)');
+      return;
+    }
+    setCancellingId(cancelTargetOrder.id);
     try {
-      const res = await axiosClient.patch(`/orders/${orderId}/cancel`);
-      setOrders((prev) => prev.map((o) => (o.id === orderId ? res.data : o)));
+      const res = await axiosClient.patch(`/orders/${cancelTargetOrder.id}/cancel`, {
+        reason: trimmed,
+      });
+      setOrders((prev) => prev.map((o) => (o.id === cancelTargetOrder.id ? res.data : o)));
       axiosClient
         .get('/users/me')
         .then((me) => updateLocalUser(me.data))
         .catch(() => {});
-      toast.success('Đã hủy đơn hàng và hoàn lại tài nguyên thành công');
+      toast.success(
+        cancelTargetOrder.paid
+          ? 'Đã hủy đơn hàng. Yêu cầu hoàn tiền đã được gửi tới bộ phận xử lý.'
+          : 'Đã hủy đơn hàng và hoàn lại tài nguyên thành công'
+      );
+      setCancelTargetOrder(null);
+      setCancelReason('');
     } catch (err) {
       toast.error(getApiErrorMessage(err));
     } finally {
@@ -341,7 +431,7 @@ export default function OrdersPage() {
                       <button
                         type="button"
                         disabled={cancellingId === order.id}
-                        onClick={() => handleCancelOrder(order.id)}
+                        onClick={() => openCancelModal(order)}
                         className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-rose-200 text-rose-600 hover:bg-rose-50 text-xs font-bold transition-colors disabled:opacity-50"
                       >
                         <XCircle className="w-4 h-4" />
@@ -360,6 +450,101 @@ export default function OrdersPage() {
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* Cancel Order Reason Modal */}
+      {cancelTargetOrder && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+          <form
+            onSubmit={handleConfirmCancelOrder}
+            className="bg-white rounded-3xl max-w-md w-full border border-slate-200 shadow-2xl overflow-hidden animate-fade-in-up"
+          >
+            <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-extrabold text-slate-900">
+                  Hủy đơn hàng #{cancelTargetOrder.orderCode}
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Vui lòng cho chúng tôi biết lý do hủy đơn
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={Boolean(cancellingId)}
+                onClick={() => setCancelTargetOrder(null)}
+                className="p-1.5 rounded-xl text-slate-400 hover:bg-slate-100"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-4">
+              {cancelTargetOrder.paid && (
+                <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-800 leading-relaxed flex items-start gap-2">
+                  <RefreshCcw className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
+                  <span>
+                    Đơn hàng <strong>đã thanh toán</strong> — sau khi hủy, yêu cầu hoàn tiền{' '}
+                    <strong>{formatVND(cancelTargetOrder.totalAmount)}</strong> sẽ được chuyển ngay cho bộ phận xử lý hoàn tiền.
+                  </span>
+                </div>
+              )}
+
+              <div className="space-y-2">
+                <p className="text-xs font-bold text-slate-700">Chọn nhanh lý do:</p>
+                <div className="flex flex-wrap gap-2">
+                  {CUSTOMER_CANCEL_REASONS.map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => setCancelReason(preset)}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
+                        cancelReason === preset
+                          ? 'bg-rose-50 border-rose-400 text-rose-700'
+                          : 'bg-slate-50 border-slate-200 text-slate-600 hover:border-slate-300'
+                      }`}
+                    >
+                      {preset}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  Lý do hủy đơn *
+                </label>
+                <textarea
+                  rows={3}
+                  maxLength={300}
+                  required
+                  value={cancelReason}
+                  onChange={(e) => setCancelReason(e.target.value)}
+                  placeholder="Nhập chi tiết lý do bạn muốn hủy đơn hàng (tối thiểu 3 ký tự)..."
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-rose-400 text-sm outline-none resize-none"
+                />
+              </div>
+            </div>
+
+            <div className="px-6 py-4 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                disabled={Boolean(cancellingId)}
+                onClick={() => setCancelTargetOrder(null)}
+                className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-600"
+              >
+                Quay lại
+              </button>
+              <button
+                type="submit"
+                disabled={Boolean(cancellingId) || cancelReason.trim().length < 3}
+                className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-xs font-extrabold"
+              >
+                {cancellingId && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                Xác nhận hủy đơn
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>

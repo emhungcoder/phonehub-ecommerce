@@ -32,7 +32,17 @@ public class OrderDto {
     private LocalDateTime shippedAt;
     private LocalDateTime completedAt;
     private LocalDateTime cancelledAt;
+    private String refundStatus;
+    private BigDecimal refundAmount;
+    private String refundTransactionCode;
+    private LocalDateTime refundedAt;
+    private String refundedBy;
+    private String cancelReason;
+    private String cancelledBy;
     private LocalDateTime updatedAt;
+    private String assignedToEmail;
+    private String assignedToName;
+    private LocalDateTime assignedAt;
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
@@ -115,6 +125,36 @@ public class OrderDto {
     public LocalDateTime getCancelledAt() { return cancelledAt; }
     public void setCancelledAt(LocalDateTime cancelledAt) { this.cancelledAt = cancelledAt; }
 
+    public String getRefundStatus() { return refundStatus; }
+    public void setRefundStatus(String refundStatus) { this.refundStatus = refundStatus; }
+
+    public BigDecimal getRefundAmount() { return refundAmount; }
+    public void setRefundAmount(BigDecimal refundAmount) { this.refundAmount = refundAmount; }
+
+    public String getRefundTransactionCode() { return refundTransactionCode; }
+    public void setRefundTransactionCode(String refundTransactionCode) { this.refundTransactionCode = refundTransactionCode; }
+
+    public LocalDateTime getRefundedAt() { return refundedAt; }
+    public void setRefundedAt(LocalDateTime refundedAt) { this.refundedAt = refundedAt; }
+
+    public String getRefundedBy() { return refundedBy; }
+    public void setRefundedBy(String refundedBy) { this.refundedBy = refundedBy; }
+
+    public String getCancelReason() { return cancelReason; }
+    public void setCancelReason(String cancelReason) { this.cancelReason = cancelReason; }
+
+    public String getCancelledBy() { return cancelledBy; }
+    public void setCancelledBy(String cancelledBy) { this.cancelledBy = cancelledBy; }
+
     public LocalDateTime getUpdatedAt() { return updatedAt; }
     public void setUpdatedAt(LocalDateTime updatedAt) { this.updatedAt = updatedAt; }
+
+    public String getAssignedToEmail() { return assignedToEmail; }
+    public void setAssignedToEmail(String assignedToEmail) { this.assignedToEmail = assignedToEmail; }
+
+    public String getAssignedToName() { return assignedToName; }
+    public void setAssignedToName(String assignedToName) { this.assignedToName = assignedToName; }
+
+    public LocalDateTime getAssignedAt() { return assignedAt; }
+    public void setAssignedAt(LocalDateTime assignedAt) { this.assignedAt = assignedAt; }
 }

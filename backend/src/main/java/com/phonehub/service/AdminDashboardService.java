@@ -1,7 +1,9 @@
 package com.phonehub.service;
 
+import com.phonehub.dto.DailyRevenuePointDto;
 import com.phonehub.dto.DashboardStatsDto;
 import com.phonehub.dto.TopSellingProductDto;
+import com.phonehub.entity.Order;
 import com.phonehub.entity.OrderStatus;
 import com.phonehub.entity.Product;
 import com.phonehub.entity.Role;
@@ -10,6 +12,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 
 @Service
@@ -81,7 +85,46 @@ public class AdminDashboardService {
 
         stats.setTopSellingProducts(computeTopSellingProducts(allProducts));
 
+        List<DailyRevenuePointDto> series30d = computeDailyRevenueSeries(30);
+        stats.setRevenueSeries30d(series30d);
+        stats.setRevenueSeries7d(series30d.subList(Math.max(0, series30d.size() - 7), series30d.size()));
+
         return stats;
+    }
+
+    private List<DailyRevenuePointDto> computeDailyRevenueSeries(int days) {
+        LocalDate today = LocalDate.now();
+        LocalDate startDate = today.minusDays(days - 1L);
+        DateTimeFormatter labelFmt = DateTimeFormatter.ofPattern("dd/MM");
+
+        Map<LocalDate, BigDecimal> revenueByDay = new LinkedHashMap<>();
+        Map<LocalDate, Long> countByDay = new LinkedHashMap<>();
+        for (int i = 0; i < days; i++) {
+            LocalDate d = startDate.plusDays(i);
+            revenueByDay.put(d, BigDecimal.ZERO);
+            countByDay.put(d, 0L);
+        }
+
+        List<Order> allOrders = orderRepository.findAll();
+        for (Order o : allOrders) {
+            if (o.getStatus() == OrderStatus.CANCELLED || o.getCreatedAt() == null) continue;
+            LocalDate d = o.getCreatedAt().toLocalDate();
+            if (!d.isBefore(startDate) && !d.isAfter(today)) {
+                revenueByDay.merge(d, o.getTotalAmount() != null ? o.getTotalAmount() : BigDecimal.ZERO, BigDecimal::add);
+                countByDay.merge(d, 1L, Long::sum);
+            }
+        }
+
+        List<DailyRevenuePointDto> series = new ArrayList<>(days);
+        for (LocalDate d : revenueByDay.keySet()) {
+            series.add(new DailyRevenuePointDto(
+                    d.toString(),
+                    d.format(labelFmt),
+                    revenueByDay.get(d),
+                    countByDay.get(d)
+            ));
+        }
+        return series;
     }
 
     private List<TopSellingProductDto> computeTopSellingProducts(List<Product> allProducts) {

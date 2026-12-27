@@ -58,11 +58,12 @@ public class UserService {
         dto.setPhone(user.getPhone());
         dto.setAddress(user.getAddress());
         dto.setRole(user.getRole().name());
+        dto.setEmailVerified(user.isEmailVerified());
         dto.setLoyaltyPoints(user.getLoyaltyPoints() != null ? user.getLoyaltyPoints() : 0);
         dto.setTotalSpent(user.getTotalSpent() != null ? user.getTotalSpent() : java.math.BigDecimal.ZERO);
         var tier = user.getMembershipTier() != null
                 ? user.getMembershipTier()
-                : com.phonehub.entity.MembershipTier.SILVER;
+                : com.phonehub.entity.MembershipTier.MEMBER;
         dto.setMembershipTier(tier.name());
         dto.setMembershipTierName(tier.getDisplayName());
         dto.setCreatedAt(user.getCreatedAt());

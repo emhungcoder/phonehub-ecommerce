@@ -3,9 +3,10 @@ package com.phonehub.entity;
 import java.math.BigDecimal;
 
 public enum MembershipTier {
-    SILVER("Bạc", 0, BigDecimal.ZERO),
-    GOLD("Vàng", 1, BigDecimal.valueOf(15_000_000L)),
-    DIAMOND("Kim Cương", 2, BigDecimal.valueOf(50_000_000L));
+    MEMBER("Thành viên", 0, BigDecimal.ZERO),
+    SILVER("Bạc", 1, BigDecimal.valueOf(5_000_000L)),
+    GOLD("Vàng", 2, BigDecimal.valueOf(15_000_000L)),
+    DIAMOND("Kim Cương", 3, BigDecimal.valueOf(50_000_000L));
 
     private final String displayName;
     private final int level;
@@ -22,9 +23,10 @@ public enum MembershipTier {
     public BigDecimal getThreshold() { return threshold; }
 
     public static MembershipTier resolveFromSpent(BigDecimal totalSpent) {
-        if (totalSpent == null) return SILVER;
+        if (totalSpent == null) return MEMBER;
         if (totalSpent.compareTo(DIAMOND.threshold) >= 0) return DIAMOND;
         if (totalSpent.compareTo(GOLD.threshold) >= 0) return GOLD;
-        return SILVER;
+        if (totalSpent.compareTo(SILVER.threshold) >= 0) return SILVER;
+        return MEMBER;
     }
 }

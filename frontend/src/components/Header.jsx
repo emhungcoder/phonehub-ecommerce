@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import axiosClient from '../api/axiosClient';
 import { useAuth } from '../context/AuthContext';
+import { useOrderNotifications } from '../context/OrderNotificationContext';
 import { useCart } from '../context/CartContext';
 import { useCompare } from '../context/CompareContext';
 import { useToast } from '../context/ToastContext';
@@ -30,6 +31,7 @@ import { formatVND } from '../utils/format';
 
 export default function Header() {
   const { user, isAuthenticated, isAdmin, roleLabel, logout } = useAuth();
+  const { unreadCount: orderUnreadCount, markAllAsRead: markOrderNotificationsRead } = useOrderNotifications();
   const { cartCount } = useCart();
   const { compareCount, compareUrl } = useCompare();
   const toast = useToast();
@@ -173,7 +175,7 @@ export default function Header() {
           </Link>
 
           {/* Spacious Smart Live Search */}
-          <div ref={searchRef} className="relative flex-1 max-w-2xl hidden sm:block">
+          <div ref={searchRef} className="relative flex-1 max-w-xl hidden sm:block">
             <form onSubmit={handleSearchSubmit} className="relative">
               <Search className="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
@@ -282,7 +284,35 @@ export default function Header() {
           </div>
 
           {/* Right Utility Actions */}
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+            {/* My Orders Direct Button (Outside Account Menu) */}
+            {!isAdmin && (
+              <Link
+                to="/orders"
+                onClick={markOrderNotificationsRead}
+                title="Đơn hàng của tôi"
+                aria-label="Đơn hàng của tôi"
+                className={`relative flex items-center gap-2 px-3.5 py-2 rounded-xl border transition-all whitespace-nowrap shrink-0 ${
+                  location.pathname === '/orders'
+                    ? 'bg-blue-50 border-blue-200 text-[#2563EB]'
+                    : 'bg-slate-50 hover:bg-blue-50 border-slate-200/80 hover:border-blue-200 text-slate-700 hover:text-[#2563EB]'
+                }`}
+              >
+                <div className="relative">
+                  <Package className="w-5 h-5" />
+                  {orderUnreadCount > 0 && (
+                    <span className="absolute -top-2 -right-2.5 flex items-center justify-center">
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#EF4444] opacity-75" />
+                      <span className="relative min-w-[19px] h-[19px] px-1 rounded-full bg-[#EF4444] text-white text-[10px] font-extrabold flex items-center justify-center shadow-sm ring-2 ring-white tabular-nums">
+                        {orderUnreadCount > 9 ? '9+' : orderUnreadCount}
+                      </span>
+                    </span>
+                  )}
+                </div>
+                <span className="hidden lg:inline text-sm font-bold">Đơn hàng của tôi</span>
+              </Link>
+            )}
+
             {/* Cart Button */}
             <Link
               to="/cart"
@@ -313,7 +343,11 @@ export default function Header() {
                   <div className="hidden lg:block text-left max-w-[120px]">
                     <p className="text-xs font-bold text-slate-800 truncate">{user?.fullName}</p>
                     <p className="text-[10px] font-medium text-slate-500">
-                      {isAdmin ? roleLabel : `Hạng ${user?.membershipTierName || 'Bạc'}`}
+                      {isAdmin
+                        ? roleLabel
+                        : !user?.membershipTier || user.membershipTier === 'MEMBER'
+                        ? 'Thành viên'
+                        : `Hạng ${user.membershipTierName}`}
                     </p>
                   </div>
                   <ChevronDown
@@ -348,13 +382,6 @@ export default function Header() {
                     >
                       <User className="w-4 h-4 text-slate-400" />
                       Thông tin tài khoản
-                    </Link>
-                    <Link
-                      to="/orders"
-                      className="flex items-center gap-2.5 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
-                    >
-                      <Package className="w-4 h-4 text-slate-400" />
-                      Đơn hàng của tôi
                     </Link>
 
                     <div className="border-t border-slate-100 mt-1 pt-1">
@@ -557,6 +584,23 @@ export default function Header() {
               <ShieldCheck className="w-4 h-4" />
               Tra cứu Bảo hành IMEI
             </Link>
+            {!isAdmin && (
+              <Link
+                to="/orders"
+                onClick={markOrderNotificationsRead}
+                className="col-span-2 px-3.5 py-2.5 rounded-xl text-sm font-bold text-slate-700 hover:bg-blue-50 hover:text-[#2563EB] flex items-center justify-between gap-2"
+              >
+                <span className="flex items-center gap-2">
+                  <Package className="w-4 h-4" />
+                  Đơn hàng của tôi
+                </span>
+                {orderUnreadCount > 0 && (
+                  <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-[#EF4444] text-white text-[11px] font-extrabold flex items-center justify-center tabular-nums">
+                    {orderUnreadCount > 9 ? '9+' : orderUnreadCount}
+                  </span>
+                )}
+              </Link>
+            )}
             {isAdmin && (
               <Link
                 to="/admin"

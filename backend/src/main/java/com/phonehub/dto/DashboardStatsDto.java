@@ -18,6 +18,8 @@ public class DashboardStatsDto {
     private List<OrderDto> recentOrders;
     private List<ProductDto> lowStockProducts;
     private List<TopSellingProductDto> topSellingProducts;
+    private List<DailyRevenuePointDto> revenueSeries7d;
+    private List<DailyRevenuePointDto> revenueSeries30d;
 
     public BigDecimal getTotalRevenue() { return totalRevenue; }
     public void setTotalRevenue(BigDecimal totalRevenue) { this.totalRevenue = totalRevenue; }
@@ -57,4 +59,10 @@ public class DashboardStatsDto {
 
     public List<TopSellingProductDto> getTopSellingProducts() { return topSellingProducts; }
     public void setTopSellingProducts(List<TopSellingProductDto> topSellingProducts) { this.topSellingProducts = topSellingProducts; }
+
+    public List<DailyRevenuePointDto> getRevenueSeries7d() { return revenueSeries7d; }
+    public void setRevenueSeries7d(List<DailyRevenuePointDto> revenueSeries7d) { this.revenueSeries7d = revenueSeries7d; }
+
+    public List<DailyRevenuePointDto> getRevenueSeries30d() { return revenueSeries30d; }
+    public void setRevenueSeries30d(List<DailyRevenuePointDto> revenueSeries30d) { this.revenueSeries30d = revenueSeries30d; }
 }

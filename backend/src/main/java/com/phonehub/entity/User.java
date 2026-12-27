@@ -31,6 +31,12 @@ public class User {
     @Column(nullable = false, length = 20)
     private Role role = Role.ROLE_USER;
 
+    @Column(nullable = false, columnDefinition = "BIT(1) DEFAULT 1")
+    private Boolean enabled = true;
+
+    @Column(nullable = false, columnDefinition = "BIT(1) DEFAULT 1")
+    private Boolean emailVerified = true;
+
     @Column(nullable = false)
     private Integer loyaltyPoints = 0;
 
@@ -39,7 +45,7 @@ public class User {
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
-    private MembershipTier membershipTier = MembershipTier.SILVER;
+    private MembershipTier membershipTier = MembershipTier.MEMBER;
 
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
@@ -88,6 +94,12 @@ public class User {
 
     public Role getRole() { return role; }
     public void setRole(Role role) { this.role = role; }
+
+    public boolean isEnabled() { return !Boolean.FALSE.equals(enabled); }
+    public void setEnabled(boolean enabled) { this.enabled = enabled; }
+
+    public boolean isEmailVerified() { return !Boolean.FALSE.equals(emailVerified); }
+    public void setEmailVerified(boolean emailVerified) { this.emailVerified = emailVerified; }
 
     public Integer getLoyaltyPoints() { return loyaltyPoints; }
     public void setLoyaltyPoints(Integer loyaltyPoints) { this.loyaltyPoints = loyaltyPoints; }

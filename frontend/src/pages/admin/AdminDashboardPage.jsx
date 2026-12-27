@@ -9,6 +9,15 @@ import {
   ShoppingBag,
   TrendingUp,
 } from 'lucide-react';
+import {
+  ResponsiveContainer,
+  AreaChart,
+  Area,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+} from 'recharts';
 import axiosClient from '../../api/axiosClient';
 import { useAuth } from '../../context/AuthContext';
 import ProductImage from '../../components/ProductImage';
@@ -26,6 +35,7 @@ export default function AdminDashboardPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [topTab, setTopTab] = useState('ALL');
+  const [chartRange, setChartRange] = useState('7d');
 
   useEffect(() => {
     let mounted = true;
@@ -75,6 +85,17 @@ export default function AdminDashboardPage() {
 
   const pendingOrders = stats.ordersByStatus?.PENDING || 0;
   const totalOrdersForBar = Math.max(1, stats.totalOrders || 1);
+  const revenueChartData = (
+    chartRange === '30d' ? stats.revenueSeries30d : stats.revenueSeries7d
+  ) || [];
+  const periodRevenueTotal = revenueChartData.reduce(
+    (sum, pt) => sum + Number(pt.revenue || 0),
+    0
+  );
+  const periodOrderTotal = revenueChartData.reduce(
+    (sum, pt) => sum + Number(pt.orderCount || 0),
+    0
+  );
 
   return (
     <div className="space-y-6">
@@ -187,6 +208,88 @@ export default function AdminDashboardPage() {
               Mở chat
             </Link>
           </div>
+        </div>
+      </div>
+
+      {/* Revenue Trend Chart (7d / 30d) */}
+      <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-semibold text-slate-900">Biểu đồ doanh thu theo ngày</h2>
+            <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
+              Tổng {chartRange === '30d' ? '30 ngày' : '7 ngày'} gần nhất:{' '}
+              <strong className="text-slate-900">{formatVND(periodRevenueTotal)}</strong> ({periodOrderTotal} đơn)
+            </p>
+          </div>
+          <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs">
+            {[
+              { id: '7d', label: '7 ngày' },
+              { id: '30d', label: '30 ngày' },
+            ].map((r) => (
+              <button
+                key={r.id}
+                type="button"
+                onClick={() => setChartRange(r.id)}
+                className={`px-3 py-1 rounded-md font-medium transition-colors ${
+                  chartRange === r.id
+                    ? 'bg-white text-slate-900 shadow-xs border border-slate-200/80'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                {r.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="h-56 w-full">
+          <ResponsiveContainer width="100%" height="100%">
+            <AreaChart data={revenueChartData} margin={{ top: 6, right: 10, left: 0, bottom: 0 }}>
+              <defs>
+                <linearGradient id="opsRevGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%" stopColor="#0F172A" stopOpacity={0.14} />
+                  <stop offset="95%" stopColor="#0F172A" stopOpacity={0.01} />
+                </linearGradient>
+              </defs>
+              <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+              <XAxis
+                dataKey="label"
+                tick={{ fontSize: 11, fill: '#64748B' }}
+                axisLine={false}
+                tickLine={false}
+              />
+              <YAxis
+                tickFormatter={(v) => (v >= 1_000_000 ? `${Math.round(v / 1_000_000)}tr` : v)}
+                tick={{ fontSize: 11, fill: '#64748B' }}
+                axisLine={false}
+                tickLine={false}
+                width={46}
+              />
+              <Tooltip
+                contentStyle={{
+                  backgroundColor: '#FFFFFF',
+                  borderColor: '#E2E8F0',
+                  borderRadius: '8px',
+                  fontSize: '12px',
+                  boxShadow: '0 4px 12px rgba(15,23,42,0.08)',
+                }}
+                formatter={(value, name) =>
+                  name === 'revenue'
+                    ? [formatVND(value), 'Doanh thu']
+                    : [`${value} đơn`, 'Số đơn']
+                }
+                labelFormatter={(label) => `Ngày ${label}`}
+              />
+              <Area
+                type="monotone"
+                dataKey="revenue"
+                stroke="#0F172A"
+                strokeWidth={2}
+                fillOpacity={1}
+                fill="url(#opsRevGrad)"
+              />
+            </AreaChart>
+          </ResponsiveContainer>
         </div>
       </div>
 

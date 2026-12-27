@@ -61,7 +61,9 @@ export function AuthProvider({ children }) {
 
   const register = async (payload) => {
     const res = await axiosClient.post('/auth/register', payload);
-    persistSession(res.data);
+    if (res.data?.token) {
+      persistSession(res.data);
+    }
     return res.data;
   };
 
@@ -96,6 +98,7 @@ export function AuthProvider({ children }) {
         roleLabel,
         login,
         register,
+        completeSession: persistSession,
         logout,
         updateLocalUser,
       }}

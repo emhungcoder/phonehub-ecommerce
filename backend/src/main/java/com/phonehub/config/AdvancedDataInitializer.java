@@ -99,13 +99,21 @@ public class AdvancedDataInitializer implements CommandLineRunner {
                 "UPDATE product_variants SET version = 0 WHERE version IS NULL",
                 "UPDATE users SET loyalty_points = 0 WHERE loyalty_points IS NULL",
                 "UPDATE users SET total_spent = 0 WHERE total_spent IS NULL",
-                "UPDATE users SET membership_tier = 'SILVER' WHERE membership_tier IS NULL",
+                "UPDATE users SET membership_tier = 'MEMBER' WHERE membership_tier IS NULL OR (membership_tier = 'SILVER' AND (total_spent IS NULL OR total_spent < 5000000))",
+                "UPDATE vouchers SET min_tier = 'MEMBER' WHERE code = 'WELCOME500K' AND min_tier = 'SILVER'",
+                "UPDATE users SET enabled = true WHERE enabled IS NULL",
+                "UPDATE users SET email_verified = true WHERE email_verified IS NULL",
+                "UPDATE orders SET version = 0 WHERE version IS NULL",
+                "UPDATE orders SET refund_status = 'NONE' WHERE refund_status IS NULL OR refund_status = ''",
+                "UPDATE orders SET refund_amount = 0 WHERE refund_amount IS NULL",
                 "UPDATE orders SET voucher_discount = 0 WHERE voucher_discount IS NULL",
                 "UPDATE orders SET points_used = 0 WHERE points_used IS NULL",
                 "UPDATE orders SET points_discount = 0 WHERE points_discount IS NULL",
                 "UPDATE orders SET points_earned = 0 WHERE points_earned IS NULL",
                 "UPDATE orders SET combo_discount = 0 WHERE combo_discount IS NULL",
                 "UPDATE order_items SET item_type = 'PHONE' WHERE item_type IS NULL",
+                "UPDATE order_items oi JOIN products p ON oi.product_id = p.id SET oi.item_type = 'PRODUCT_ACCESSORY' WHERE oi.item_type = 'PHONE' AND p.category IS NOT NULL AND UPPER(p.category) <> 'PHONE'",
+                "DELETE dw FROM device_warranties dw JOIN products p ON dw.product_id = p.id WHERE p.category IS NOT NULL AND UPPER(p.category) <> 'PHONE'",
                 "UPDATE chat_messages SET read_by_customer = false WHERE read_by_customer IS NULL AND sender_role = 'ADMIN'",
                 "UPDATE chat_messages SET read_by_customer = true WHERE read_by_customer IS NULL"
         );
@@ -292,7 +300,7 @@ public class AdvancedDataInitializer implements CommandLineRunner {
         v1.setDiscountType(Voucher.DiscountType.FIXED);
         v1.setDiscountValue(BigDecimal.valueOf(500000L));
         v1.setMinOrderAmount(BigDecimal.valueOf(8000000L));
-        v1.setMinTier(MembershipTier.SILVER);
+        v1.setMinTier(MembershipTier.MEMBER);
         v1.setUsageLimit(500);
         v1.setExpiresAt(LocalDateTime.now().plusMonths(6));
 

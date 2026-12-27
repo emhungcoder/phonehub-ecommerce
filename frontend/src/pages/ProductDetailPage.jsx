@@ -34,13 +34,13 @@ import BranchClickCollect from '../components/product/BranchClickCollect';
 import AccessoryComboSection from '../components/product/AccessoryComboSection';
 import ProductReviewsSection from '../components/product/ProductReviewsSection';
 import { ProductDetailSkeleton } from '../components/Skeletons';
-import { formatVND, getApiErrorMessage } from '../utils/format';
+import { CATEGORY_MAP, formatVND, getApiErrorMessage } from '../utils/format';
 
 export default function ProductDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { addToCart, addAccessories } = useCart();
-  const { isInCompare, toggleCompare } = useCompare();
+  const { isInCompare, toggleCompare, activeCategory } = useCompare();
   const toast = useToast();
 
   const [product, setProduct] = useState(null);
@@ -350,7 +350,13 @@ export default function ProductDetailPage() {
                 type="button"
                 onClick={() => {
                   const st = toggleCompare(product);
-                  if (st === 'full') toast.info('Chỉ có thể so sánh tối đa 3 điện thoại');
+                  if (st === 'mismatch') {
+                    const activeLabel = CATEGORY_MAP[activeCategory]?.shortLabel || 'Điện thoại';
+                    const nextLabel = CATEGORY_MAP[(product.category || 'PHONE').toUpperCase()]?.shortLabel || 'Điện thoại';
+                    toast.error(
+                      `Đang so sánh ${activeLabel} — không thể thêm ${nextLabel} khác loại. Hãy xóa danh sách so sánh hiện tại trước.`
+                    );
+                  } else if (st === 'full') toast.info('Chỉ có thể so sánh tối đa 3 sản phẩm cùng loại');
                   else if (st === 'added') toast.success(`Đã thêm "${product.name}" vào so sánh`);
                   else toast.info('Đã bỏ khỏi danh sách so sánh');
                 }}

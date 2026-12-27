@@ -34,14 +34,25 @@ export default function RegisterPage() {
 
     setLoading(true);
     try {
-      await register({
+      const normalizedEmail = form.email.trim().toLowerCase();
+      const data = await register({
         fullName: form.fullName,
-        email: form.email,
+        email: normalizedEmail,
         phone: form.phone,
         password: form.password,
       });
-      toast.success('Đăng ký tài khoản thành công!');
-      navigate('/');
+      if (data?.requiresVerification || !data?.token) {
+        toast.success(data?.message || 'Vui lòng kiểm tra Gmail để xác thực mã OTP!');
+        navigate('/verify-email', {
+          state: {
+            email: normalizedEmail,
+            devOtp: data?.devOtp || null,
+          },
+        });
+      } else {
+        toast.success('Đăng ký tài khoản thành công!');
+        navigate('/');
+      }
     } catch (err) {
       toast.error(getApiErrorMessage(err, 'Đăng ký thất bại'));
     } finally {

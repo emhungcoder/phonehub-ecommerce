@@ -19,6 +19,16 @@ public class CompareService {
 
     private static final Pattern NUMBER_PATTERN = Pattern.compile("(\\d+(?:\\.\\d+)?)");
 
+    private static final Map<String, String> CATEGORY_LABELS = Map.of(
+            "PHONE", "Điện thoại",
+            "CASE", "Ốp lưng",
+            "CHARGER", "Cục sạc",
+            "CABLE", "Dây sạc",
+            "POWER_BANK", "Pin dự phòng",
+            "SCREEN_PROTECTOR", "Kính cường lực",
+            "AUDIO", "Tai nghe"
+    );
+
     private final ProductRepository productRepository;
     private final ProductService productService;
 
@@ -46,11 +56,60 @@ public class CompareService {
             throw new BadRequestException("Không tìm thấy đủ sản phẩm hợp lệ để so sánh");
         }
 
-        List<ProductDto> productDtos = ordered.stream().map(productService::toDto).toList();
-        List<CompareResponse.RadarMetric> radar = buildRadarData(ordered);
-        List<CompareResponse.CompareSpecRow> specRows = buildSpecRows(ordered);
+        // Strict same-function validation: PHONE vs PHONE, or same accessory category vs same accessory category
+        LinkedHashSet<String> distinctCategories = new LinkedHashSet<>();
+        for (Product p : ordered) {
+            distinctCategories.add(normalizeCategory(p));
+        }
 
-        return new CompareResponse(productDtos, radar, specRows);
+        if (distinctCategories.size() > 1) {
+            if (distinctCategories.contains("PHONE")) {
+                throw new BadRequestException(
+                        "Không thể so sánh Điện thoại với Phụ kiện. Vui lòng chọn các sản phẩm cùng loại!"
+                );
+            }
+            List<String> labels = distinctCategories.stream()
+                    .map(this::resolveCategoryLabel)
+                    .toList();
+            String labelA = labels.get(0);
+            String labelB = labels.get(1);
+            throw new BadRequestException(
+                    "Chỉ được so sánh các phụ kiện cùng công dụng (không thể so sánh "
+                            + labelA + " với " + labelB + ")!"
+            );
+        }
+
+        String category = distinctCategories.iterator().next();
+        String categoryLabel = resolveCategoryLabel(category);
+        boolean isPhone = "PHONE".equals(category);
+
+        List<ProductDto> productDtos = ordered.stream().map(productService::toDto).toList();
+        List<CompareResponse.RadarMetric> radar = isPhone
+                ? buildRadarData(ordered)
+                : buildAccessoryRadarData(ordered);
+        List<CompareResponse.CompareSpecRow> specRows = isPhone
+                ? buildSpecRows(ordered)
+                : buildAccessorySpecRows(ordered, categoryLabel);
+
+        return new CompareResponse(
+                isPhone ? "PHONE" : "ACCESSORY",
+                category,
+                categoryLabel,
+                productDtos,
+                radar,
+                specRows
+        );
+    }
+
+    private String normalizeCategory(Product p) {
+        if (p.getCategory() == null || p.getCategory().isBlank()) {
+            return "PHONE";
+        }
+        return p.getCategory().trim().toUpperCase(Locale.ROOT);
+    }
+
+    private String resolveCategoryLabel(String category) {
+        return CATEGORY_LABELS.getOrDefault(category, category);
     }
 
     private List<CompareResponse.RadarMetric> buildRadarData(List<Product> products) {
@@ -79,6 +138,36 @@ public class CompareService {
                 new CompareResponse.RadarMetric("Camera", "camera", cam),
                 new CompareResponse.RadarMetric("Pin & Sạc", "battery", bat),
                 new CompareResponse.RadarMetric("Màn hình", "display", disp),
+                new CompareResponse.RadarMetric("Tầm giá", "value", val)
+        );
+    }
+
+    private List<CompareResponse.RadarMetric> buildAccessoryRadarData(List<Product> products) {
+        Map<Long, Integer> spec = new LinkedHashMap<>();
+        Map<Long, Integer> feature = new LinkedHashMap<>();
+        Map<Long, Integer> durability = new LinkedHashMap<>();
+        Map<Long, Integer> reliability = new LinkedHashMap<>();
+        Map<Long, Integer> val = new LinkedHashMap<>();
+
+        for (Product p : products) {
+            int sScore = scoreAccessorySpec(p);
+            int fScore = scoreAccessoryFeature(p);
+            int dScore = scoreAccessoryDurability(p);
+            int rScore = scoreAccessoryReliability(p);
+            int vScore = scoreAccessoryValue(p, sScore, fScore, dScore, rScore);
+
+            spec.put(p.getId(), sScore);
+            feature.put(p.getId(), fScore);
+            durability.put(p.getId(), dScore);
+            reliability.put(p.getId(), rScore);
+            val.put(p.getId(), vScore);
+        }
+
+        return List.of(
+                new CompareResponse.RadarMetric("Thông số / Công suất", "spec", spec),
+                new CompareResponse.RadarMetric("Tính năng & Kết nối", "feature", feature),
+                new CompareResponse.RadarMetric("Độ bền & Bảo hành", "durability", durability),
+                new CompareResponse.RadarMetric("Độ tin cậy", "rating", reliability),
                 new CompareResponse.RadarMetric("Tầm giá", "value", val)
         );
     }
@@ -119,6 +208,50 @@ public class CompareService {
                 p -> String.format("%.1f ★ (%d)", p.getRating() != null ? p.getRating() : 4.8,
                         p.getReviewCount() != null ? p.getReviewCount() : 0),
                 p -> p.getRating() != null ? p.getRating() : 0.0));
+        return rows;
+    }
+
+    private List<CompareResponse.CompareSpecRow> buildAccessorySpecRows(List<Product> products, String categoryLabel) {
+        List<CompareResponse.CompareSpecRow> rows = new ArrayList<>();
+        rows.add(buildRow("price", "Giá bán", products,
+                p -> String.format("%,d₫", p.getPrice().longValue()),
+                p -> -p.getPrice().doubleValue()));
+        rows.add(buildRow("discount", "Ưu đãi giảm giá", products,
+                p -> p.getDiscountPercent() != null && p.getDiscountPercent() > 0
+                        ? "-" + p.getDiscountPercent() + "%"
+                        : "Giá niêm yết",
+                p -> p.getDiscountPercent() != null ? p.getDiscountPercent().doubleValue() : 0.0));
+        rows.add(buildRow("brand", "Thương hiệu", products,
+                p -> safe(p.getBrand()),
+                null));
+        rows.add(buildRow("category", "Loại phụ kiện", products,
+                p -> categoryLabel,
+                null));
+        rows.add(buildRow("highlight", "Thông số nổi bật", products,
+                p -> safe(p.getScreen()),
+                this::extractPrimaryAccessorySpecValue));
+        rows.add(buildRow("connectivity", "Chuẩn kết nối & Tính năng", products,
+                p -> safe(p.getConnectivity()),
+                null));
+
+        boolean anyMaterial = products.stream()
+                .anyMatch(p -> p.getChipset() != null && !p.getChipset().isBlank());
+        if (anyMaterial) {
+            rows.add(buildRow("material", "Chất liệu / Tương thích", products,
+                    p -> safe(p.getChipset()),
+                    null));
+        }
+
+        rows.add(buildRow("warranty", "Bảo hành", products,
+                p -> safe(p.getBattery()),
+                null));
+        rows.add(buildRow("rating", "Đánh giá người dùng", products,
+                p -> String.format("%.1f ★ (%d)", p.getRating() != null ? p.getRating() : 4.8,
+                        p.getReviewCount() != null ? p.getReviewCount() : 0),
+                p -> p.getRating() != null ? p.getRating() : 0.0));
+        rows.add(buildRow("soldCount", "Lượt đã bán", products,
+                p -> String.format("%,d", p.getSoldCount() != null ? p.getSoldCount() : 0),
+                p -> p.getSoldCount() != null ? p.getSoldCount().doubleValue() : 0.0));
         return rows;
     }
 
@@ -220,9 +353,133 @@ public class CompareService {
         double priceMillions = p.getPrice() != null
                 ? p.getPrice().divide(BigDecimal.valueOf(1_000_000L), 2, java.math.RoundingMode.HALF_UP).doubleValue()
                 : 20.0;
-        // Higher spec per VND + discount bonus yields higher value score
-        double value = 100 - (priceMillions * 0.95) + (avgSpec - 80) * 0.7 + (p.getDiscountPercent() != null ? p.getDiscountPercent() * 0.4 : 0);
+        double value = 100 - (priceMillions * 0.95) + (avgSpec - 80) * 0.7
+                + (p.getDiscountPercent() != null ? p.getDiscountPercent() * 0.4 : 0);
         return (int) Math.max(62, Math.min(98, Math.round(value)));
+    }
+
+    private int scoreAccessorySpec(Product p) {
+        String text = (safe(p.getScreen()) + " " + safe(p.getConnectivity()) + " " + safe(p.getName()))
+                .toLowerCase(Locale.ROOT);
+        int score = 72;
+
+        double watts = extractUnitNumber(text, "w");
+        if (watts >= 120) score += 24;
+        else if (watts >= 100) score += 20;
+        else if (watts >= 65) score += 15;
+        else if (watts >= 45) score += 10;
+        else if (watts >= 20) score += 6;
+
+        double mah = extractMahNumber(text);
+        if (mah >= 20000) score += 14;
+        else if (mah >= 10000) score += 9;
+
+        double db = extractUnitNumber(text, "db");
+        if (db >= 45) score += 18;
+        else if (db >= 30) score += 12;
+
+        if (text.contains("gan")) score += 5;
+        if (text.contains("9h")) score += 12;
+        if (text.contains("qi2")) score += 8;
+        if (text.contains("magsafe")) score += 6;
+
+        return Math.min(99, score);
+    }
+
+    private int scoreAccessoryFeature(Product p) {
+        String text = (safe(p.getScreen()) + " " + safe(p.getConnectivity()) + " " + safe(p.getDescription()))
+                .toLowerCase(Locale.ROOT);
+        int score = 70;
+        if (text.contains("pd")) score += 6;
+        if (text.contains("pps")) score += 4;
+        if (text.contains("magsafe")) score += 7;
+        if (text.contains("qi2")) score += 7;
+        if (text.contains("tft")) score += 9;
+        else if (text.contains("lcd") || text.contains("led")) score += 6;
+        if (text.contains("anc") || text.contains("chống ồn")) score += 9;
+        if (text.contains("chống nhìn trộm")) score += 9;
+        if (text.contains("chống sốc")) score += 7;
+        if (text.contains("chống rối") || text.contains("bọc dù")) score += 6;
+        if (text.contains("3 cổng")) score += 8;
+        else if (text.contains("2 cổng")) score += 5;
+        return Math.min(99, score);
+    }
+
+    private int scoreAccessoryDurability(Product p) {
+        String text = (safe(p.getBattery()) + " " + safe(p.getScreen()) + " "
+                + safe(p.getConnectivity()) + " " + safe(p.getDescription())).toLowerCase(Locale.ROOT);
+        int score = 74;
+        if (text.contains("1 đổi 1")) score += 8;
+        if (text.contains("12 tháng")) score += 6;
+        if (text.contains("chính hãng")) score += 5;
+        if (text.contains("quân đội") || text.contains("air cushion")) score += 10;
+        if (text.contains("9h")) score += 8;
+        if (text.contains("chống đứt") || text.contains("25.000") || text.contains("bọc dù")) score += 8;
+        return Math.min(99, score);
+    }
+
+    private int scoreAccessoryReliability(Product p) {
+        double rating = p.getRating() != null ? p.getRating() : 4.8;
+        int reviews = p.getReviewCount() != null ? p.getReviewCount() : 0;
+        int sold = p.getSoldCount() != null ? p.getSoldCount() : 0;
+        double base = rating * 17.5; // 4.8 -> 84, 5.0 -> 87.5
+        if (reviews >= 200) base += 6;
+        else if (reviews >= 100) base += 3;
+        if (sold >= 500) base += 5;
+        else if (sold >= 200) base += 3;
+        return (int) Math.max(60, Math.min(99, Math.round(base)));
+    }
+
+    private int scoreAccessoryValue(Product p, int spec, int feature, int durability, int reliability) {
+        double avgScore = (spec + feature + durability + reliability) / 4.0;
+        double priceHundreds = p.getPrice() != null
+                ? p.getPrice().divide(BigDecimal.valueOf(100_000L), 2, java.math.RoundingMode.HALF_UP).doubleValue()
+                : 10.0;
+        double value = 92 - (priceHundreds * 0.9) + (avgScore - 80) * 0.65
+                + (p.getDiscountPercent() != null ? p.getDiscountPercent() * 0.45 : 0);
+        return (int) Math.max(62, Math.min(98, Math.round(value)));
+    }
+
+    private double extractPrimaryAccessorySpecValue(Product p) {
+        String text = safe(p.getScreen()).toLowerCase(Locale.ROOT);
+        double watts = extractUnitNumber(text, "w");
+        if (watts > 0) return watts;
+        double mah = extractMahNumber(text);
+        if (mah > 0) return mah;
+        double db = extractUnitNumber(text, "db");
+        if (db > 0) return db;
+        return extractFirstNumber(text);
+    }
+
+    private double extractUnitNumber(String text, String unit) {
+        if (text == null) return 0;
+        Pattern pattern = Pattern.compile("(\\d+(?:\\.\\d+)?)\\s*" + Pattern.quote(unit) + "(?![a-z])");
+        Matcher m = pattern.matcher(text);
+        double max = 0;
+        while (m.find()) {
+            try {
+                max = Math.max(max, Double.parseDouble(m.group(1)));
+            } catch (NumberFormatException ignored) {
+                // ignore
+            }
+        }
+        return max;
+    }
+
+    private double extractMahNumber(String text) {
+        if (text == null) return 0;
+        Pattern pattern = Pattern.compile("(\\d+(?:[.,]\\d+)?)\\s*mah");
+        Matcher m = pattern.matcher(text);
+        double max = 0;
+        while (m.find()) {
+            try {
+                String digits = m.group(1).replace(".", "").replace(",", "");
+                max = Math.max(max, Double.parseDouble(digits));
+            } catch (NumberFormatException ignored) {
+                // ignore
+            }
+        }
+        return max;
     }
 
     private double extractFirstNumber(String text) {

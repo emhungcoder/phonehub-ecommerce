@@ -76,6 +76,62 @@ class WarrantyChatClickCollectTest {
     }
 
     @Test
+    void warrantyActivationSkipsStandaloneAccessoriesEvenWhenLegacyItemTypeIsPhone() {
+        WarrantyService warrantyService = new WarrantyService(warrantyRepository, userService, productRepository);
+
+        User u = new User();
+        u.setId(2L);
+        Order order = new Order();
+        order.setId(25L);
+        order.setOrderCode("PH-20261227-3728");
+        order.setUser(u);
+        order.setShippingName("Minh Anh");
+        order.setShippingPhone("0912345678");
+
+        OrderItem phoneItem = new OrderItem();
+        phoneItem.setProductId(1L);
+        phoneItem.setItemType("PHONE");
+        phoneItem.setProductName("Samsung Galaxy S24 Ultra");
+        phoneItem.setQuantity(1);
+        order.addItem(phoneItem);
+
+        OrderItem newStandaloneAcc = new OrderItem();
+        newStandaloneAcc.setProductId(2L);
+        newStandaloneAcc.setItemType("PRODUCT_ACCESSORY");
+        newStandaloneAcc.setProductName("Củ sạc Anker 65W");
+        newStandaloneAcc.setQuantity(3);
+        order.addItem(newStandaloneAcc);
+
+        OrderItem legacyStandaloneAcc = new OrderItem();
+        legacyStandaloneAcc.setProductId(3L);
+        legacyStandaloneAcc.setItemType("PHONE");
+        legacyStandaloneAcc.setProductName("Cáp sạc Baseus 100W");
+        legacyStandaloneAcc.setQuantity(5);
+        order.addItem(legacyStandaloneAcc);
+
+        Product phoneEntity = new Product();
+        phoneEntity.setId(1L);
+        phoneEntity.setCategory("PHONE");
+
+        Product cableEntity = new Product();
+        cableEntity.setId(3L);
+        cableEntity.setCategory("CABLE");
+
+        when(warrantyRepository.existsByOrderId(25L)).thenReturn(false);
+        when(productRepository.findById(1L)).thenReturn(Optional.of(phoneEntity));
+        when(productRepository.findById(3L)).thenReturn(Optional.of(cableEntity));
+        when(warrantyRepository.existsByImei(anyString())).thenReturn(false);
+        when(warrantyRepository.save(any(DeviceWarranty.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        List<DeviceWarranty> created = warrantyService.activateWarrantyForOrder(order);
+
+        assertEquals(1, created.size());
+        assertEquals("Samsung Galaxy S24 Ultra", created.get(0).getProductName());
+        assertEquals(15, created.get(0).getImei().length());
+        assertTrue(isValidLuhn(created.get(0).getImei()));
+    }
+
+    @Test
     void chatEnforcesRoomAccessAndTracksCustomerAndAdminUnreadFlags() {
         ChatService chatService = new ChatService(chatMessageRepository, messagingTemplate, userService);
 

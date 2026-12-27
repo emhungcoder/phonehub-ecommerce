@@ -68,6 +68,23 @@ public class ChatService {
         }
     }
 
+    /**
+     * Gửi tin nhắn dựa trên danh tính đã xác thực ở server (chống giả mạo senderRole = ADMIN hoặc gửi nhầm phòng).
+     */
+    @Transactional
+    public ChatMessageDto sendAuthenticatedMessage(String userEmail, ChatSendRequest req) {
+        User sender = userService.getEntityByEmail(userEmail);
+        if (req.getRoomId() == null || !req.getRoomId().startsWith("user-")) {
+            throw new BadRequestException("Mã phòng chat không hợp lệ");
+        }
+        assertCanAccessRoom(userEmail, req.getRoomId());
+
+        req.setSenderId(sender.getId());
+        req.setSenderName(sender.getFullName());
+        req.setSenderRole(sender.getRole().isAdminPortal() ? "ADMIN" : "CUSTOMER");
+        return sendMessage(req);
+    }
+
     @Transactional
     public ChatMessageDto sendMessage(ChatSendRequest req) {
         if (req.getRoomId() == null || req.getRoomId().isBlank()) {
@@ -136,36 +153,87 @@ public class ChatService {
                     body.append("\n• Điểm thưởng đã cộng: +").append(order.getPointsEarned()).append(" điểm");
                 }
                 if (activatedWarranties != null && !activatedWarranties.isEmpty()) {
-                    String imeis = activatedWarranties.stream()
-                            .map(DeviceWarranty::getImei)
-                            .reduce((a, b) -> a + ", " + b)
-                            .orElse("");
-                    body.append("\n• Bảo hành điện tử 12 tháng đã kích hoạt — IMEI: ").append(imeis);
+                    body.append("\n• Bảo hành điện tử 12 tháng đã kích hoạt (")
+                            .append(activatedWarranties.size())
+                            .append(" máy):");
+                    for (DeviceWarranty w : activatedWarranties) {
+                        body.append("\n  - ").append(w.getProductName())
+                                .append(" — IMEI: ").append(w.getImei());
+                    }
                 }
                 body.append("\nBạn đã có thể tải Hóa đơn PDF và viết đánh giá sản phẩm trong mục Đơn hàng của tôi.");
             }
-            case CANCELLED -> body.append("Đơn hàng #").append(order.getOrderCode())
-                    .append(" đã được cập nhật sang trạng thái Đã hủy.\n")
-                    .append("• Điểm thưởng và mã giảm giá đã sử dụng (nếu có) đã được hoàn trả tự động về tài khoản của bạn.\n")
-                    .append("Nếu cần hỗ trợ đặt lại hoặc có thắc mắc, bạn hãy nhắn trực tiếp tại khung chat này nhé!");
+            case CANCELLED -> {
+                body.append("Đơn hàng #").append(order.getOrderCode())
+                        .append(" đã được cập nhật sang trạng thái Đã hủy.");
+                if (order.getCancelReason() != null && !order.getCancelReason().isBlank()) {
+                    body.append("\n• Lý do hủy: ").append(order.getCancelReason());
+                }
+                if (order.getRefundStatus() == RefundStatus.PENDING_REFUND) {
+                    body.append("\n• Hoàn tiền: Yêu cầu hoàn ")
+                            .append(formatVnd(order.getRefundAmount() != null ? order.getRefundAmount() : order.getTotalAmount()))
+                            .append(" đã được chuyển sang trạng thái Chờ hoàn tiền. Bộ phận kế toán/CSKH sẽ xử lý sớm nhất.");
+                }
+                body.append("\n• Điểm thưởng và mã giảm giá đã sử dụng (nếu có) đã được hoàn trả tự động về tài khoản của bạn.")
+                        .append("\nNếu cần hỗ trợ đặt lại hoặc có thắc mắc, bạn hãy nhắn trực tiếp tại khung chat này nhé!");
+            }
             default -> body.append("Đơn hàng #").append(order.getOrderCode())
                     .append(" vừa được cập nhật trạng thái sang: ").append(newStatus.name()).append(".");
         }
 
-        OrderItem primaryItem = (order.getItems() != null && !order.getItems().isEmpty())
-                ? order.getItems().get(0) : null;
+        OrderItem primaryItem = null;
+        if (order.getItems() != null && !order.getItems().isEmpty()) {
+            primaryItem = order.getItems().stream()
+                    .filter(i -> "PHONE".equalsIgnoreCase(i.getItemType()))
+                    .findFirst()
+                    .orElseGet(() -> order.getItems().stream()
+                            .filter(i -> !"ACCESSORY".equalsIgnoreCase(i.getItemType()))
+                            .findFirst()
+                            .orElse(null));
+        }
 
         ChatSendRequest req = new ChatSendRequest();
         req.setRoomId(roomId);
         req.setSenderRole("ADMIN");
         req.setSenderName("Cập nhật đơn hàng · PhoneHub");
         req.setContent(body.toString());
-        if (primaryItem != null && !"ACCESSORY".equalsIgnoreCase(primaryItem.getItemType())) {
+        if (primaryItem != null) {
             req.setProductId(primaryItem.getProductId());
             req.setProductName(primaryItem.getProductName());
             req.setProductThumbnail(primaryItem.getProductThumbnail());
             req.setProductPrice(primaryItem.getUnitPrice());
         }
+        return sendMessage(req);
+    }
+
+    /**
+     * Gửi tin nhắn tự động thông báo khách hàng khi Admin/Staff xác nhận đã hoàn tiền.
+     */
+    @Transactional
+    public ChatMessageDto sendRefundCompletedNotification(Order order) {
+        if (order == null || order.getUser() == null || order.getUser().getId() == null) {
+            return null;
+        }
+        String roomId = "user-" + order.getUser().getId();
+        BigDecimal amount = order.getRefundAmount() != null ? order.getRefundAmount() : order.getTotalAmount();
+
+        StringBuilder body = new StringBuilder();
+        body.append("Đơn hàng #").append(order.getOrderCode()).append(" đã được hoàn tiền thành công!\n")
+                .append("• Số tiền đã hoàn: ").append(formatVnd(amount));
+        if (order.getRefundTransactionCode() != null && !order.getRefundTransactionCode().isBlank()) {
+            body.append("\n• Mã giao dịch hoàn tiền: ").append(order.getRefundTransactionCode());
+        }
+        if (order.getRefundedAt() != null) {
+            body.append("\n• Thời gian xác nhận: ")
+                    .append(order.getRefundedAt().format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")));
+        }
+        body.append("\nTiền sẽ hiển thị trong tài khoản/ví thanh toán của bạn tùy theo thời gian xử lý của ngân hàng. Cảm ơn bạn đã tin tưởng PhoneHub!");
+
+        ChatSendRequest req = new ChatSendRequest();
+        req.setRoomId(roomId);
+        req.setSenderRole("ADMIN");
+        req.setSenderName("Hoàn tiền · PhoneHub");
+        req.setContent(body.toString());
         return sendMessage(req);
     }
 
@@ -272,7 +340,7 @@ public class ChatService {
                 })
                 .toList();
 
-        MembershipTier tier = user.getMembershipTier() != null ? user.getMembershipTier() : MembershipTier.SILVER;
+        MembershipTier tier = user.getMembershipTier() != null ? user.getMembershipTier() : MembershipTier.MEMBER;
         return new CustomerChatContextDto(
                 roomId,
                 user.getId(),

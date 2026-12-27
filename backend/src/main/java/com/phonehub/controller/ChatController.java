@@ -12,6 +12,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
+import java.security.Principal;
 import java.util.List;
 import java.util.Map;
 
@@ -24,13 +25,13 @@ public class ChatController {
         this.chatService = chatService;
     }
 
-    /** WebSocket STOMP endpoint: client sends to /app/chat.send */
+    /** WebSocket STOMP endpoint: client sends to /app/chat.send (authenticated via StompAuthChannelInterceptor) */
     @MessageMapping("/chat.send")
-    public void handleStompMessage(@Payload ChatSendRequest request) {
-        if (request.getRoomId() == null || !request.getRoomId().startsWith("user-")) {
+    public void handleStompMessage(@Payload ChatSendRequest request, Principal principal) {
+        if (principal == null || request.getRoomId() == null || !request.getRoomId().startsWith("user-")) {
             return;
         }
-        chatService.sendMessage(request);
+        chatService.sendAuthenticatedMessage(principal.getName(), request);
     }
 
     @GetMapping("/api/chat/rooms/{roomId}/messages")
@@ -48,9 +49,8 @@ public class ChatController {
             @RequestBody ChatSendRequest request,
             Authentication authentication
     ) {
-        chatService.assertCanAccessRoom(authentication.getName(), roomId);
         request.setRoomId(roomId);
-        return ResponseEntity.ok(chatService.sendMessage(request));
+        return ResponseEntity.ok(chatService.sendAuthenticatedMessage(authentication.getName(), request));
     }
 
     @GetMapping("/api/chat/rooms/{roomId}/unread")

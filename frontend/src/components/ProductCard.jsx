@@ -5,11 +5,11 @@ import { useCart } from '../context/CartContext';
 import { useCompare } from '../context/CompareContext';
 import { useToast } from '../context/ToastContext';
 import ProductImage from './ProductImage';
-import { formatVND } from '../utils/format';
+import { CATEGORY_MAP, formatVND } from '../utils/format';
 
 export default function ProductCard({ product, showFlashProgress = false }) {
   const { addToCart } = useCart();
-  const { isInCompare, toggleCompare } = useCompare();
+  const { isInCompare, toggleCompare, activeCategory } = useCompare();
   const toast = useToast();
   const compared = isInCompare(product.id);
 
@@ -40,8 +40,14 @@ export default function ProductCard({ product, showFlashProgress = false }) {
     e.preventDefault();
     e.stopPropagation();
     const result = toggleCompare(product);
-    if (result === 'full') {
-      toast.info('Chỉ có thể so sánh tối đa 3 điện thoại cùng lúc');
+    if (result === 'mismatch') {
+      const activeLabel = CATEGORY_MAP[activeCategory]?.shortLabel || 'Điện thoại';
+      const nextLabel = CATEGORY_MAP[(product.category || 'PHONE').toUpperCase()]?.shortLabel || 'Điện thoại';
+      toast.error(
+        `Đang so sánh ${activeLabel} — không thể thêm ${nextLabel} khác loại. Hãy xóa danh sách so sánh hiện tại trước.`
+      );
+    } else if (result === 'full') {
+      toast.info('Chỉ có thể so sánh tối đa 3 sản phẩm cùng loại');
     } else if (result === 'added') {
       toast.success(`Đã thêm "${product.name}" vào bảng so sánh`);
     } else {

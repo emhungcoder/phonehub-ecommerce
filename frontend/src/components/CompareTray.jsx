@@ -2,22 +2,29 @@ import { Link, useLocation } from 'react-router-dom';
 import { Scale, X, ArrowRight, Trash2 } from 'lucide-react';
 import { useCompare } from '../context/CompareContext';
 import ProductImage from './ProductImage';
-import { formatVND } from '../utils/format';
+import { CATEGORY_MAP, formatVND } from '../utils/format';
 
 export default function CompareTray() {
-  const { compareItems, compareUrl, removeCompare, clearCompare } = useCompare();
+  const { compareItems, activeCategory, compareUrl, removeCompare, clearCompare } = useCompare();
   const location = useLocation();
 
   if (compareItems.length === 0 || location.pathname === '/compare') {
     return null;
   }
 
+  const categoryLabel = CATEGORY_MAP[activeCategory]?.shortLabel || 'Điện thoại';
+
   return (
     <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 w-[calc(100vw-2rem)] max-w-3xl bg-white/95 backdrop-blur-xl rounded-2xl border border-blue-200 shadow-2xl px-4 py-3 animate-fade-in-up">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 overflow-x-auto no-scrollbar">
-          <div className="hidden sm:flex w-9 h-9 rounded-xl bg-blue-50 text-[#2563EB] items-center justify-center shrink-0">
-            <Scale className="w-5 h-5" />
+          <div className="hidden sm:flex items-center gap-1.5 shrink-0">
+            <div className="w-9 h-9 rounded-xl bg-blue-50 text-[#2563EB] flex items-center justify-center">
+              <Scale className="w-5 h-5" />
+            </div>
+            <span className="px-2 py-0.5 rounded-lg bg-blue-50 text-[#2563EB] border border-blue-200/80 text-[10px] font-extrabold whitespace-nowrap">
+              {categoryLabel}
+            </span>
           </div>
 
           {compareItems.map((item) => (
@@ -45,7 +52,7 @@ export default function CompareTray() {
 
           {compareItems.length < 3 && (
             <span className="text-[11px] font-semibold text-slate-400 whitespace-nowrap px-1">
-              +{3 - compareItems.length} máy nữa
+              +{3 - compareItems.length} sản phẩm cùng loại
             </span>
           )}
         </div>

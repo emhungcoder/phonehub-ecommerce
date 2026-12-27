@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   MapPin,
@@ -48,6 +48,14 @@ export default function CheckoutPage() {
   const [submitting, setSubmitting] = useState(false);
   const [showVnpayModal, setShowVnpayModal] = useState(false);
   const [createdOrder, setCreatedOrder] = useState(null);
+  const idempotencyRef = useRef({ signature: '', key: '' });
+
+  const generateIdempotencyKey = () => {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+      return crypto.randomUUID();
+    }
+    return `ph-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
+  };
 
   useEffect(() => {
     axiosClient
@@ -183,7 +191,23 @@ export default function CheckoutPage() {
           quantity: item.quantity,
         })),
       };
-      const res = await axiosClient.post('/orders', payload);
+      const signature = JSON.stringify({
+        items: payload.items,
+        accessoryIds: payload.accessoryIds,
+        voucherCode: payload.voucherCode,
+        pointsToUse: payload.pointsToUse,
+        paymentMethod: payload.paymentMethod,
+      });
+      if (!idempotencyRef.current.key || idempotencyRef.current.signature !== signature) {
+        idempotencyRef.current = {
+          signature,
+          key: generateIdempotencyKey(),
+        };
+      }
+      const res = await axiosClient.post('/orders', payload, {
+        headers: { 'Idempotency-Key': idempotencyRef.current.key },
+      });
+      idempotencyRef.current = { signature: '', key: '' };
       setCreatedOrder(res.data);
       clearCart();
       setShowVnpayModal(false);
@@ -307,7 +331,9 @@ export default function CheckoutPage() {
                 </h2>
               </div>
               <span className="px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-700 text-xs font-extrabold">
-                Hạng {user?.membershipTierName || 'Bạc'}
+                {!user?.membershipTier || user.membershipTier === 'MEMBER'
+                  ? 'Thành viên'
+                  : `Hạng ${user.membershipTierName}`}
               </span>
             </div>
 

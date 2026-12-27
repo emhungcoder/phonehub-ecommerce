@@ -35,7 +35,7 @@ import {
 } from '../../utils/format';
 
 export default function AdminChatPage() {
-  const { user, isSuperAdmin } = useAuth();
+  const { user, token, isSuperAdmin } = useAuth();
   const toast = useToast();
 
   const [rooms, setRooms] = useState([]);
@@ -101,6 +101,7 @@ export default function AdminChatPage() {
 
     const client = new Client({
       webSocketFactory: () => new SockJS(`${BACKEND_ORIGIN}/ws`),
+      connectHeaders: token ? { Authorization: `Bearer ${token}` } : {},
       reconnectDelay: 5000,
       onConnect: () => {
         setConnected(true);
@@ -138,7 +139,7 @@ export default function AdminChatPage() {
       client.deactivate();
       clientRef.current = null;
     };
-  }, []);
+  }, [token]);
 
   useEffect(() => {
     if (!activeRoomId) {
@@ -391,7 +392,9 @@ export default function AdminChatPage() {
                 </div>
                 {context?.membershipTierName && (
                   <span className="px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-semibold">
-                    Hạng {context.membershipTierName}
+                    {!context.membershipTier || context.membershipTier === 'MEMBER'
+                      ? 'Thành viên'
+                      : `Hạng ${context.membershipTierName}`}
                   </span>
                 )}
               </div>

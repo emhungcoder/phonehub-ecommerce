@@ -14,9 +14,14 @@ public class BulkOrderStatusRequest {
     @NotNull(message = "Trạng thái đích không được để trống")
     private OrderStatus status;
 
+    private String cancelReason;
+
     public List<Long> getOrderIds() { return orderIds; }
     public void setOrderIds(List<Long> orderIds) { this.orderIds = orderIds; }
 
     public OrderStatus getStatus() { return status; }
     public void setStatus(OrderStatus status) { this.status = status; }
+
+    public String getCancelReason() { return cancelReason; }
+    public void setCancelReason(String cancelReason) { this.cancelReason = cancelReason; }
 }

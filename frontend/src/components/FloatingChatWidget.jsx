@@ -22,7 +22,7 @@ import { BACKEND_ORIGIN, CATEGORY_MAP, formatVND } from '../utils/format';
 import { playMessagePing } from '../utils/sound';
 
 export default function FloatingChatWidget() {
-  const { user, isAuthenticated, isAdmin } = useAuth();
+  const { user, token, isAuthenticated, isAdmin } = useAuth();
   const toast = useToast();
   const location = useLocation();
 
@@ -167,6 +167,7 @@ export default function FloatingChatWidget() {
 
     const client = new Client({
       webSocketFactory: () => new SockJS(`${BACKEND_ORIGIN}/ws`),
+      connectHeaders: token ? { Authorization: `Bearer ${token}` } : {},
       reconnectDelay: 4000,
       onConnect: () => {
         if (!active) return;
@@ -179,7 +180,13 @@ export default function FloatingChatWidget() {
             );
 
             if (msg.senderRole === 'ADMIN') {
-              playMessagePing();
+              const isSystemOrderMsg =
+                typeof msg.senderName === 'string' &&
+                (msg.senderName.startsWith('Cập nhật đơn hàng') ||
+                  msg.senderName.startsWith('Hoàn tiền · PhoneHub'));
+              if (!isSystemOrderMsg) {
+                playMessagePing();
+              }
               if (openRef.current) {
                 markAsReadOnServer(roomId);
               } else {
@@ -188,11 +195,13 @@ export default function FloatingChatWidget() {
                   prevUnreadRef.current = next;
                   return next;
                 });
-                const preview =
-                  msg.content && msg.content.length > 55
-                    ? `${msg.content.slice(0, 55)}...`
-                    : msg.content || 'Bạn có tin nhắn mới';
-                toastRef.current.info(`Phản hồi mới từ PhoneHub: "${preview}"`);
+                if (!isSystemOrderMsg) {
+                  const preview =
+                    msg.content && msg.content.length > 55
+                      ? `${msg.content.slice(0, 55)}...`
+                      : msg.content || 'Bạn có tin nhắn mới';
+                  toastRef.current.info(`Phản hồi mới từ PhoneHub: "${preview}"`);
+                }
               }
             }
           } catch {
@@ -229,7 +238,7 @@ export default function FloatingChatWidget() {
       client.deactivate();
       clientRef.current = null;
     };
-  }, [roomId, isAdmin, markAsReadOnServer]);
+  }, [roomId, token, isAdmin, markAsReadOnServer]);
 
   const dispatchMessage = useCallback(
     async (text, productCard = null) => {

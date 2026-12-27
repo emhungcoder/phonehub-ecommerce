@@ -115,7 +115,10 @@ export default function ProfilePage() {
   };
 
   const spent = Number(user?.totalSpent || 0);
-  const nextGoal = spent < 15_000_000 ? 15_000_000 : 50_000_000;
+  const nextGoal =
+    spent < 5_000_000 ? 5_000_000 : spent < 15_000_000 ? 15_000_000 : 50_000_000;
+  const nextTierName =
+    spent < 5_000_000 ? 'Bạc' : spent < 15_000_000 ? 'Vàng' : 'Kim Cương';
   const tierProgress = Math.min(100, Math.round((spent / nextGoal) * 100));
 
   return (
@@ -133,7 +136,9 @@ export default function ProfilePage() {
               <div className="flex flex-wrap items-center gap-2 mt-1.5">
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-400/20 border border-amber-300/40 text-amber-200 text-xs font-extrabold">
                   <Award className="w-3.5 h-3.5" />
-                  Thành viên hạng {user?.membershipTierName || 'Bạc'}
+                  {!user?.membershipTier || user.membershipTier === 'MEMBER'
+                    ? 'Thành viên mới'
+                    : `Thành viên hạng ${user.membershipTierName}`}
                 </span>
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/15 text-xs font-bold">
                   <Shield className="w-3 h-3" />
@@ -179,7 +184,7 @@ export default function ProfilePage() {
             <p className="text-[10px] text-blue-100">
               {spent >= 50_000_000
                 ? 'Đã đạt hạng cao nhất Kim Cương!'
-                : `Còn ${formatVND(nextGoal - spent)} để lên hạng tiếp theo`}
+                : `Còn ${formatVND(nextGoal - spent)} để lên hạng ${nextTierName}`}
             </p>
           </div>
           <div className="bg-white/10 rounded-2xl p-3.5 flex flex-col justify-center gap-2">

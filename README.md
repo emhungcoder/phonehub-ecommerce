@@ -1,140 +1,156 @@
-# PhoneHub — Hệ Thống Thương Mại Điện Tử Bán Điện Thoại Di Động
+# PhoneHub — Full-Stack Mobile & Accessories E-Commerce Platform
 
-Dự án E-commerce bán điện thoại di động hoàn chỉnh được xây dựng theo kiến trúc tách biệt **Backend (Spring Boot + JWT + MySQL)** và **Frontend (React + Vite + Tailwind CSS)**.
+A production-oriented full-stack e-commerce platform for smartphones and accessories built with **Java 17 / Spring Boot 3**, **React 18 / Vite / Tailwind CSS**, **MySQL 8**, and **STOMP/SockJS WebSockets**.
+
+Designed with clean layered architecture (`Controller -> Service -> Repository -> Entity/DTO`), 2-tier Admin RBAC (`SUPER_ADMIN` & `STAFF`), concurrency-safe stock control, dynamic media uploads, real-time customer support with order notifications, and one-command Docker deployment.
 
 ---
 
-## 1. Cấu trúc thư mục
+## System Architecture
 
-```text
-Ecom/
-├── backend/                        # Spring Boot 3.3 (Java 17, Maven)
-│   ├── pom.xml
-│   └── src/main/
-│       ├── java/com/phonehub/
-│       │   ├── config/             # SecurityConfig (JWT & CORS), DataInitializer (Seed Data)
-│       │   ├── controller/         # Auth, User, Product, Order, Admin (Dashboard/Product/Order)
-│       │   ├── dto/                # Request / Response DTOs + Pagination
-│       │   ├── entity/             # User, Product, ProductVariant, Order, OrderItem, Enums
-│       │   ├── exception/          # GlobalExceptionHandler & Custom Exceptions
-│       │   ├── repository/         # Spring Data JPA Repositories & Specifications
-│       │   ├── security/           # JwtService, JwtAuthenticationFilter, UserDetailsService
-│       │   └── service/            # Business Logic Layer
-│       └── resources/
-│           └── application.properties
-│
-└── frontend/                       # React 18 + Vite + Tailwind CSS
-    ├── public/phones/              # 30 ảnh minh họa điện thoại độ phân giải cao (SVG)
-    ├── src/
-    │   ├── api/                    # Axios Client + JWT Interceptor
-    │   ├── components/             # Header (Smart Search), Footer, ProductCard, Skeletons
-    │   ├── context/                # AuthContext, CartContext, ToastContext
-    │   ├── pages/                  # Home, Products, ProductDetail, Cart, Checkout, Orders, Auth, Profile
-    │   ├── pages/admin/            # AdminLayout, AdminDashboard, AdminProducts, AdminOrders
-    │   └── utils/                  # Format VNĐ, Status Badges, Helpers
-    ├── .env
-    └── package.json
+```mermaid
+flowchart LR
+    subgraph Client ["React 18 SPA (Vite + Tailwind + Recharts)"]
+        SF["Storefront (Lazy-loaded Routes)"]
+        AD["Admin Operations Console (RBAC)"]
+        WS_C["STOMP/SockJS Client (JWT Auth)"]
+    end
+
+    subgraph Proxy ["Nginx Reverse Proxy (Docker)"]
+        NG["SPA Static + /api + /uploads + /ws"]
+    end
+
+    subgraph Backend ["Spring Boot 3.3.5 (Java 17)"]
+        SEC["Spring Security + JWT Filter + STOMP ChannelInterceptor"]
+        API["22 REST & WebSocket Controllers"]
+        SVC["Domain Services (@Transactional, @Async, @Scheduled)"]
+        FS["FileStorageService (Magic-Bytes Validation)"]
+        PDF["OpenPDF Invoice & Luhn IMEI Generator"]
+    end
+
+    subgraph Storage ["Persistence"]
+        DB[("MySQL 8.0 (23 Entities)")]
+        DISK[("Managed Uploads Volume (/uploads)")]
+    end
+
+    SF & AD --> NG
+    WS_C --> NG
+    NG --> SEC --> API --> SVC
+    SVC --> DB
+    SVC --> FS --> DISK
+    SVC --> PDF
 ```
 
 ---
 
-## 2. Tài khoản & Dữ liệu mẫu (Seed Data)
+## Key Engineering Highlights
 
-Khi khởi chạy Backend lần đầu, `DataInitializer` (`CommandLineRunner`) sẽ tự động nạp:
-- **10 mẫu điện thoại phổ biến** kèm đầy đủ thông số kỹ thuật, nhiều màu sắc & phiên bản dung lượng (128GB / 256GB / 512GB / 1TB):
-  - iPhone 16 Pro Max, iPhone 15 Pro
-  - Samsung Galaxy S24 Ultra, Samsung Galaxy Z Flip6
-  - Xiaomi 14 Ultra, Xiaomi Redmi Note 13 Pro+ 5G
-  - OPPO Find X7 Ultra, OPPO Reno12 Pro 5G
-  - Realme GT 6, Vivo X100 Pro
-- **3 đơn hàng mẫu** ở các trạng thái (`PENDING`, `SHIPPING`, `COMPLETED`).
-- **Tài khoản đăng nhập mặc định:**
-
-| Vai trò | Email | Mật khẩu |
-| :--- | :--- | :--- |
-| **Quản trị viên (`ROLE_ADMIN`)** | `admin@phonehub.vn` | `Admin@123` |
-| **Khách hàng (`ROLE_USER`)** | `user@phonehub.vn` | `User@123` |
-
-> Mẹo: Ở trang Đăng nhập (`/login`), có sẵn 2 nút bấm **Khách hàng** và **Quản trị Admin** để tự động điền tài khoản trải nghiệm nhanh.
+| Area | Implementation Details |
+|---|---|
+| **2-Tier Admin RBAC & Audit Log** | Distinct `ROLE_SUPER_ADMIN` (full control: catalog, brands, vouchers, staff/users, audit logs) and `ROLE_STAFF` (orders, inventory, Click & Collect, warranties, live chat). Every mutation is recorded in `admin_activity_logs`. |
+| **JWT-Secured WebSocket (STOMP)** | `StompAuthChannelInterceptor` validates Bearer JWT on `CONNECT`, enforces topic/room ownership on `SUBSCRIBE` (blocking `/topic/admin/**` or other users' rooms), and derives sender identity server-side on `SEND` to prevent role spoofing. |
+| **Concurrency & Transaction Safety** | Optimistic Locking (`@Version`) on `Product`, `ProductVariant`, `BranchStock`, `Accessory`, and `Voucher` prevents overselling under concurrent Flash Sale checkouts (`409 Conflict`). Order cancellation atomically restores stock, loyalty points, and voucher quota in a single `@Transactional`. |
+| **Dynamic Image Management** | Zero hardcoded image URLs. `FileStorageService` abstracts local storage (`uploads/`) with magic-bytes verification (`.jpg/.png/.webp`), size limits, path-traversal protection, and Drag & Drop multi-image uploader with thumbnail & color assignment. |
+| **Background Scheduling & Async Alerts** | `@Scheduled` job auto-expires overdue 24h Click & Collect showroom reservations and restores branch stock. `@Async` + Spring Mail notifies subscribers when Admin lowers a product price below their target threshold. |
+| **Domain-Specific Phone Retail Features** | Side-by-side **Compare Pro** with 5-axis Recharts Radar chart & diff toggle; **15-digit Luhn IMEI** & 12-month electronic warranty auto-activated on `COMPLETED` orders; **OpenPDF VAT + IMEI Invoice**; 0% installment calculator; 30-day price history; -15% compatible accessory combos; verified-purchase reviews with photo uploads. |
+| **Real-Time Order Notifications** | Updating an order status (single or bulk) automatically pushes a formatted notification card (including points earned & IMEI codes) to the customer's WebSocket chat room with unread badge, toast, and sound chime. |
+| **Frontend Performance** | Route-based `React.lazy` code-splitting + Vite `manualChunks` (`vendor-react`, `vendor-charts`, `vendor-ws`, `vendor-icons`). |
 
 ---
 
-## 3. Yêu cầu môi trường
+## Demo Accounts (Pre-seeded Automatically)
 
-- **Java JDK 17** trở lên (khuyến nghị JDK 17 hoặc JDK 21)
-- **Apache Maven 3.9+**
-- **MySQL 8.0+**
-- **Node.js 18+** và **npm**
-
----
-
-## 4. Hướng dẫn cấu hình & chạy Backend
-
-### Bước 1: Cấu hình MySQL trong `backend/src/main/resources/application.properties`
-
-Mở file `backend/src/main/resources/application.properties` và cập nhật `username` / `password` tương ứng với MySQL trên máy của bạn:
-
-```properties
-server.port=8080
-
-# MySQL tự động tạo database phonehub_db nếu chưa tồn tại
-spring.datasource.url=jdbc:mysql://localhost:3306/phonehub_db?createDatabaseIfNotExist=true&useSSL=false&serverTimezone=Asia/Ho_Chi_Minh&allowPublicKeyRetrieval=true&characterEncoding=UTF-8
-spring.datasource.username=root
-spring.datasource.password=123456
-
-spring.jpa.hibernate.ddl-auto=update
-app.cors.allowed-origins=http://localhost:5173,http://127.0.0.1:5173
-```
-
-### Bước 2: Chạy Spring Boot Server
-
-Mở terminal tại thư mục `backend/`:
-
-```powershell
-cd backend
-.\mvnw.cmd clean spring-boot:run
-```
-
-*(Nếu máy đã cài sẵn `mvn` và JDK 17+ trong `PATH`, bạn cũng có thể dùng `mvn clean spring-boot:run`.)*
-
-Khi chạy thành công, API sẽ sẵn sàng tại: **`http://localhost:8080/api`**
+| Role | Email | Password | Capabilities |
+|---|---|---|---|
+| **Super Admin** | `admin@phonehub.vn` | `Admin@123` | Full Operations Console (Dashboard, Products, Brands, Inventory, Orders, Vouchers, Users/Staff, Chat, Audit Logs) |
+| **Staff** | `staff@phonehub.vn` | `Staff@123` | Operations only: Orders (single & bulk), Inventory (catalog + 4 branches), Click & Collect / Warranties, Live Chat |
+| **Customer (Gold Tier)** | `user@phonehub.vn` | `User@123` | Full storefront, 320 loyalty points, sample orders, IMEI warranties, live chat, verified reviews |
 
 ---
 
-## 5. Hướng dẫn cài đặt & chạy Frontend
+## Quick Start
 
-Mở một terminal khác tại thư mục `frontend/`:
+### Option 1: One-Command Docker Compose (Recommended for Reviewers)
 
 ```bash
-cd frontend
-npm install
-npm run dev
+docker compose up --build -d
 ```
 
-Mở trình duyệt truy cập: **`http://localhost:5173`**
+- **Storefront & Admin:** http://localhost:3000
+- **Backend API:** http://localhost:8080
+- **MySQL 8:** `localhost:3306` (`phonehub_db`, `root` / `root`)
 
-- Nếu Backend chạy ở cổng khác `8080`, chỉnh sửa biến `VITE_API_URL` trong file `frontend/.env`.
+Stop and clean up:
+```bash
+docker compose down -v
+```
+
+### Option 2: Run Locally (Development)
+
+**Prerequisites:** Java 17+, MySQL 8 running on `localhost:3306` (`root` / `root`, configurable in `backend/src/main/resources/application.properties`), Node.js 18+.
+
+1. **Start Backend:**
+   ```powershell
+   cd backend
+   .\mvnw.cmd spring-boot:run
+   ```
+   *(On macOS/Linux: `./mvnw spring-boot:run` or `mvn spring-boot:run`)*
+
+2. **Start Frontend:**
+   ```powershell
+   cd frontend
+   npm install
+   npm run dev
+   ```
+   Open http://localhost:5173
 
 ---
 
-## 6. Danh sách API chính
+## Automated Tests
 
-### Công khai (Public)
-- `POST /api/auth/register` — Đăng ký tài khoản (`ROLE_USER`)
-- `POST /api/auth/login` — Đăng nhập nhận JWT Token
-- `GET /api/products` — Lấy danh sách sản phẩm hỗ trợ lọc (`keyword`, `brand`, `minPrice`, `maxPrice`, `ram`, `storage`, `flashSale`, `sortBy`, `page`, `size`)
-- `GET /api/products/suggestions?keyword=...` — Gợi ý tìm kiếm thông minh
-- `GET /api/products/flash-sale` — Danh sách Flash Sale
-- `GET /api/products/featured` — Danh sách Sản phẩm nổi bật
-- `GET /api/products/{id}` — Chi tiết sản phẩm kèm các phiên bản màu sắc & dung lượng
+### Backend (JUnit 5 + Mockito — 27 Unit Tests)
+```powershell
+cd backend
+.\mvnw.cmd test
+```
+Covers: WebSocket STOMP JWT interceptor, RBAC & bulk operations, Brand CRUD & product sync, auto order-status chat notifications, Optimistic/Transactional order checkout & refund, Luhn IMEI warranty activation, Click & Collect scheduled expiry, Voucher rules, Compare Radar scoring, and Magic-Bytes file storage security.
 
-### Khách hàng (Yêu cầu JWT Bearer Token)
-- `GET /api/users/me`, `PUT /api/users/me`, `PUT /api/users/me/password` — Quản lý tài khoản cá nhân
-- `POST /api/orders` — Đặt hàng (COD / VNPay QR giả lập / Chuyển khoản)
-- `GET /api/orders/my` — Lịch sử đơn hàng
-- `PATCH /api/orders/{id}/cancel` — Hủy đơn hàng khi đang `PENDING`
+### Frontend (Vitest + React Testing Library — 5 Unit Tests)
+```powershell
+cd frontend
+npm test
+npm run build
+```
+Covers: Per-account cart isolation (preventing cross-account cart leakage), Compare Pro context state & URL sync, and currency/URL formatting helpers.
 
-### Quản trị viên (Yêu cầu `ROLE_ADMIN`)
-- `GET /api/admin/dashboard` — Thống kê doanh thu, đơn hàng, sản phẩm, khách hàng
-- `GET / POST / PUT / DELETE /api/admin/products` — Quản lý CRUD điện thoại
-- `GET /api/admin/orders`, `PATCH /api/admin/orders/{id}/status` — Quản lý & cập nhật trạng thái đơn hàng
+---
+
+## Project Structure
+
+```text
+├── docker-compose.yml            # Full stack orchestration (MySQL + Backend + Nginx Frontend)
+├── backend/
+│   ├── Dockerfile                # Multi-stage Maven + Temurin 17 JRE build
+│   ├── pom.xml
+│   └── src/
+│       ├── main/java/com/phonehub/
+│       │   ├── config/           # Security, WebSocket, WebMvc, Seed Data Initializers
+│       │   ├── controller/       # 22 REST & STOMP controllers
+│       │   ├── dto/              # Request/Response records & DTOs
+│       │   ├── entity/           # 23 JPA entities & enums
+│       │   ├── exception/        # GlobalExceptionHandler (incl. 409 Optimistic Lock)
+│       │   ├── repository/       # Spring Data JPA + Specifications
+│       │   ├── security/         # JwtService, JwtFilter, StompAuthChannelInterceptor
+│       │   ├── service/          # Domain services (Order, Product, Brand, Inventory, Chat, PDF...)
+│       │   └── storage/          # FileStorageService + LocalFileStorageService
+│       └── test/java/com/phonehub/
+└── frontend/
+    ├── Dockerfile                # Multi-stage Vite + Nginx build
+    ├── nginx.conf                # Reverse proxy for /api, /uploads, /ws + SPA fallback
+    └── src/
+        ├── api/                  # Axios client with JWT interceptor
+        ├── components/           # Shared UI, FloatingChatWidget, ImageUploader, product widgets
+        ├── context/              # AuthContext (RBAC), CartContext (isolated), CompareContext, ToastContext
+        ├── pages/                # 12 Storefront pages + 10 Admin Operations Console pages
+        └── __tests__/            # Vitest test suites
+```

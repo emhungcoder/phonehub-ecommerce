@@ -118,7 +118,7 @@ public class ReviewService {
                 r.getProduct().getId(),
                 r.getUser().getId(),
                 r.getUser().getFullName(),
-                r.getUser().getMembershipTier() != null ? r.getUser().getMembershipTier().getDisplayName() : "Bạc",
+                r.getUser().getMembershipTier() != null ? r.getUser().getMembershipTier().getDisplayName() : "Thành viên",
                 r.getRating(),
                 r.getComment(),
                 r.getImages(),

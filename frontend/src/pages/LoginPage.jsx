@@ -11,16 +11,18 @@ export default function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(location.state?.email || '');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [unverifiedEmail, setUnverifiedEmail] = useState(null);
 
   const from = location.state?.from?.pathname || '/';
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setLoading(true);
+    setUnverifiedEmail(null);
     try {
       const data = await login(email, password);
       toast.success(`Chào mừng ${data.user.fullName} quay trở lại!`);
@@ -31,6 +33,9 @@ export default function LoginPage() {
         navigate(from, { replace: true });
       }
     } catch (err) {
+      if (err?.response?.data?.requiresVerification) {
+        setUnverifiedEmail(err.response.data.email || email.trim().toLowerCase());
+      }
       toast.error(getApiErrorMessage(err, 'Email hoặc mật khẩu không chính xác'));
     } finally {
       setLoading(false);
@@ -72,7 +77,15 @@ export default function LoginPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1.5">Mật khẩu</label>
+            <div className="flex items-center justify-between mb-1.5">
+              <label className="block text-xs font-bold text-slate-700">Mật khẩu</label>
+              <Link
+                to="/forgot-password"
+                className="text-xs font-bold text-[#2563EB] hover:underline"
+              >
+                Quên mật khẩu?
+              </Link>
+            </div>
             <div className="relative">
               <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
@@ -93,6 +106,23 @@ export default function LoginPage() {
               </button>
             </div>
           </div>
+
+          {unverifiedEmail && (
+            <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-center justify-between gap-3">
+              <span>
+                Email <strong>{unverifiedEmail}</strong> chưa được xác thực OTP.
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  navigate('/verify-email', { state: { email: unverifiedEmail } })
+                }
+                className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold whitespace-nowrap shrink-0"
+              >
+                Xác thực Gmail →
+              </button>
+            </div>
+          )}
 
           <button
             type="submit"
