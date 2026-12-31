@@ -7,10 +7,13 @@ import {
   RefreshCw,
   ArrowUpDown,
   RotateCcw,
+  Repeat2,
+  Wrench,
 } from 'lucide-react';
 import axiosClient from '../../api/axiosClient';
 import { useToast } from '../../context/ToastContext';
 import { TableRowSkeleton } from '../../components/Skeletons';
+import { AdminTradeInsTab, AdminRmaTab } from '../../components/admin/AdminOperationsAfterSalesTabs';
 import { formatDateTime, getApiErrorMessage } from '../../utils/format';
 
 const RES_STATUS_MAP = {
@@ -67,6 +70,8 @@ export default function AdminOperationsPage() {
   const [tab, setTab] = useState('RESERVATIONS'); // RESERVATIONS | WARRANTIES
   const [reservations, setReservations] = useState([]);
   const [warranties, setWarranties] = useState([]);
+  const [tradeIns, setTradeIns] = useState([]);
+  const [rmas, setRmas] = useState([]);
   const [branches, setBranches] = useState([]);
   const [loading, setLoading] = useState(true);
   const [completingId, setCompletingId] = useState(null);
@@ -85,14 +90,18 @@ export default function AdminOperationsPage() {
   const loadData = async () => {
     setLoading(true);
     try {
-      const [rRes, wRes, bRes] = await Promise.all([
+      const [rRes, wRes, bRes, tiRes, rmaRes] = await Promise.all([
         axiosClient.get('/admin/reservations'),
         axiosClient.get('/admin/warranties'),
         axiosClient.get('/branches').catch(() => ({ data: [] })),
+        axiosClient.get('/admin/trade-ins').catch(() => ({ data: [] })),
+        axiosClient.get('/admin/rma').catch(() => ({ data: [] })),
       ]);
       setReservations(rRes.data || []);
       setWarranties(wRes.data || []);
       setBranches(bRes.data || []);
+      setTradeIns(tiRes.data || []);
+      setRmas(rmaRes.data || []);
     } catch (err) {
       toast.error(getApiErrorMessage(err));
     } finally {
@@ -300,15 +309,15 @@ export default function AdminOperationsPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold text-slate-900 tracking-tight">
-            Giữ hàng 24h &amp; Bảo hành IMEI
+            Vận hành &amp; Hậu mãi
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">
-            Xử lý phiếu đặt giữ hàng tại showroom (Click &amp; Collect) và tra cứu toàn bộ thiết bị bảo hành điện tử.
+            Xử lý phiếu giữ hàng 24h, bảo hành IMEI, thu cũ đổi mới và yêu cầu đổi trả / RMA.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 text-xs">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex flex-wrap rounded-lg border border-slate-200 bg-white p-0.5 text-xs">
             <button
               type="button"
               onClick={() => setTab('RESERVATIONS')}
@@ -317,7 +326,7 @@ export default function AdminOperationsPage() {
               }`}
             >
               <Store className="w-3.5 h-3.5" />
-              Giữ hàng 24h ({resCounts.ACTIVE})
+              Giữ hàng ({resCounts.ACTIVE})
             </button>
             <button
               type="button"
@@ -327,7 +336,27 @@ export default function AdminOperationsPage() {
               }`}
             >
               <ShieldCheck className="w-3.5 h-3.5" />
-              Bảo hành IMEI ({warCounts.ALL})
+              Bảo hành ({warCounts.ALL})
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('TRADE_INS')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md font-medium transition-colors ${
+                tab === 'TRADE_INS' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Repeat2 className="w-3.5 h-3.5" />
+              Thu cũ ({tradeIns.filter((t) => t.status === 'PENDING').length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('RMA')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md font-medium transition-colors ${
+                tab === 'RMA' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Wrench className="w-3.5 h-3.5" />
+              RMA ({rmas.filter((r) => r.status === 'REQUESTED').length})
             </button>
           </div>
           <button
@@ -341,6 +370,22 @@ export default function AdminOperationsPage() {
         </div>
       </div>
 
+      {tab === 'TRADE_INS' && (
+        <AdminTradeInsTab
+          items={tradeIns}
+          onUpdated={(updated) => setTradeIns((prev) => prev.map((t) => (t.id === updated.id ? updated : t)))}
+        />
+      )}
+
+      {tab === 'RMA' && (
+        <AdminRmaTab
+          items={rmas}
+          onUpdated={(updated) => setRmas((prev) => prev.map((r) => (r.id === updated.id ? updated : r)))}
+        />
+      )}
+
+      {(tab === 'RESERVATIONS' || tab === 'WARRANTIES') && (
+      <>
       {/* 4-Card Mini KPI Strip */}
       {tab === 'RESERVATIONS' ? (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -722,6 +767,8 @@ export default function AdminOperationsPage() {
           </div>
         )}
       </div>
+      </>
+      )}
     </div>
   );
 }

@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom
 import { ToastProvider } from './context/ToastContext';
 import { AuthProvider } from './context/AuthContext';
 import { OrderNotificationProvider } from './context/OrderNotificationContext';
+import { WishlistProvider } from './context/WishlistContext';
 import { CartProvider } from './context/CartContext';
 import { CompareProvider } from './context/CompareContext';
 
@@ -24,6 +25,7 @@ const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage'));
 const ProductDetailPage = lazy(() => import('./pages/ProductDetailPage'));
 const ComparePage = lazy(() => import('./pages/ComparePage'));
 const WarrantyPage = lazy(() => import('./pages/WarrantyPage'));
+const TradeInPage = lazy(() => import('./pages/TradeInPage'));
 const CartPage = lazy(() => import('./pages/CartPage'));
 const CheckoutPage = lazy(() => import('./pages/CheckoutPage'));
 const OrdersPage = lazy(() => import('./pages/OrdersPage'));
@@ -72,7 +74,8 @@ export default function App() {
       <ToastProvider>
         <AuthProvider>
           <OrderNotificationProvider>
-            <CartProvider>
+            <WishlistProvider>
+              <CartProvider>
               <CompareProvider>
                 <Suspense fallback={<RouteLoader />}>
                   <Routes>
@@ -84,6 +87,7 @@ export default function App() {
                     <Route path="/products/:id" element={<ProductDetailPage />} />
                     <Route path="/compare" element={<ComparePage />} />
                     <Route path="/warranty" element={<WarrantyPage />} />
+                    <Route path="/trade-in" element={<TradeInPage />} />
                     <Route path="/cart" element={<CartPage />} />
                     <Route path="/login" element={<LoginPage />} />
                     <Route path="/register" element={<RegisterPage />} />
@@ -178,6 +182,7 @@ export default function App() {
               </Suspense>
             </CompareProvider>
           </CartProvider>
+            </WishlistProvider>
           </OrderNotificationProvider>
         </AuthProvider>
       </ToastProvider>

@@ -16,6 +16,8 @@ const ACTION_LABELS = {
   CLAIM_ORDER: { label: 'Nhận xử lý đơn', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
   RELEASE_ORDER: { label: 'Nhả đơn hàng', cls: 'bg-amber-50 text-amber-800 border-amber-200' },
   CONFIRM_REFUND: { label: 'Xác nhận hoàn tiền', cls: 'bg-emerald-50 text-emerald-800 border-emerald-300' },
+  MANAGE_TRADE_IN: { label: 'Thu cũ đổi mới', cls: 'bg-blue-50 text-blue-700 border-blue-200' },
+  MANAGE_RMA: { label: 'Đổi trả / RMA', cls: 'bg-amber-50 text-amber-800 border-amber-200' },
   CREATE_BRAND: { label: 'Thêm hãng', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
   UPDATE_BRAND: { label: 'Sửa hãng', cls: 'bg-blue-50 text-blue-700 border-blue-200' },
   DELETE_BRAND: { label: 'Xóa hãng', cls: 'bg-red-50 text-red-700 border-red-200' },

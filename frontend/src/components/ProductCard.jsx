@@ -1,8 +1,9 @@
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { ShoppingCart, Star, Zap, BadgePercent, Scale, Check } from 'lucide-react';
+import { ShoppingCart, Star, Zap, BadgePercent, Scale, Check, Heart } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import { useCompare } from '../context/CompareContext';
+import { useWishlist } from '../context/WishlistContext';
 import { useToast } from '../context/ToastContext';
 import ProductImage from './ProductImage';
 import { CATEGORY_MAP, formatVND } from '../utils/format';
@@ -10,8 +11,10 @@ import { CATEGORY_MAP, formatVND } from '../utils/format';
 export default function ProductCard({ product, showFlashProgress = false }) {
   const { addToCart } = useCart();
   const { isInCompare, toggleCompare, activeCategory } = useCompare();
+  const { isWishlisted, toggleWishlist } = useWishlist();
   const toast = useToast();
   const compared = isInCompare(product.id);
+  const wishlisted = isWishlisted(product.id);
 
   // Trích xuất các chấm màu (color swatches) duy nhất từ các phiên bản sản phẩm
   const colorSwatches = useMemo(() => {
@@ -55,6 +58,25 @@ export default function ProductCard({ product, showFlashProgress = false }) {
     }
   };
 
+  const handleToggleWishlist = async (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    try {
+      const res = await toggleWishlist(product.id);
+      if (res.requiresLogin) {
+        toast.info('Vui lòng đăng nhập để lưu sản phẩm yêu thích');
+        return;
+      }
+      if (res.wishlisted) {
+        toast.success(`Đã lưu "${product.name}" vào Yêu thích`);
+      } else {
+        toast.info(`Đã bỏ "${product.name}" khỏi Yêu thích`);
+      }
+    } catch {
+      toast.error('Không thể cập nhật danh sách yêu thích');
+    }
+  };
+
   const soldRatio = Math.min(92, Math.max(28, Math.round((product.soldCount || 30) / 5)));
 
   return (
@@ -79,9 +101,24 @@ export default function ProductCard({ product, showFlashProgress = false }) {
             </span>
           </div>
 
-          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wide bg-white/90 text-slate-600 border border-slate-200/80 shadow-xs">
-            {product.brand}
-          </span>
+          <div className="flex flex-col items-end gap-1.5 pointer-events-auto">
+            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wide bg-white/90 text-slate-600 border border-slate-200/80 shadow-xs">
+              {product.brand}
+            </span>
+            <button
+              type="button"
+              onClick={handleToggleWishlist}
+              aria-label={wishlisted ? 'Bỏ yêu thích' : 'Thêm vào yêu thích'}
+              title={wishlisted ? 'Bỏ yêu thích' : 'Lưu yêu thích'}
+              className={`w-8 h-8 rounded-full flex items-center justify-center border shadow-xs backdrop-blur-sm transition-all ${
+                wishlisted
+                  ? 'bg-rose-50 border-rose-200 text-rose-500'
+                  : 'bg-white/90 border-slate-200/80 text-slate-400 hover:text-rose-500 hover:border-rose-200'
+              }`}
+            >
+              <Heart className={`w-4 h-4 ${wishlisted ? 'fill-current' : ''}`} />
+            </button>
+          </div>
         </div>
 
         <ProductImage

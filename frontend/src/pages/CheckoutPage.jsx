@@ -38,6 +38,7 @@ export default function CheckoutPage() {
 
   // Voucher & Loyalty Points state
   const [activeVouchers, setActiveVouchers] = useState([]);
+  const [savedAddresses, setSavedAddresses] = useState([]);
   const [voucherInput, setVoucherInput] = useState('');
   const [appliedVoucher, setAppliedVoucher] = useState(null); // { code, discountAmount }
   const [validatingVoucher, setValidatingVoucher] = useState(false);
@@ -61,6 +62,22 @@ export default function CheckoutPage() {
     axiosClient
       .get('/vouchers/active')
       .then((res) => setActiveVouchers(res.data || []))
+      .catch(() => {});
+    axiosClient
+      .get('/addresses')
+      .then((res) => {
+        const list = res.data || [];
+        setSavedAddresses(list);
+        const def = list.find((a) => a.isDefault) || list[0];
+        if (def) {
+          setForm((prev) => ({
+            ...prev,
+            shippingName: def.recipientName || prev.shippingName,
+            shippingPhone: def.phone || prev.shippingPhone,
+            shippingAddress: def.addressLine || prev.shippingAddress,
+          }));
+        }
+      })
       .catch(() => {});
   }, [user?.id]);
 
@@ -259,12 +276,57 @@ export default function CheckoutPage() {
         <div className="lg:col-span-7 space-y-6">
           {/* Shipping Info */}
           <div className="bg-white rounded-3xl border border-slate-200/80 shadow-sm p-6 space-y-5">
-            <div className="flex items-center gap-2.5 pb-3 border-b border-slate-100">
-              <div className="w-9 h-9 rounded-xl bg-blue-50 text-[#2563EB] flex items-center justify-center">
-                <MapPin className="w-5 h-5" />
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-blue-50 text-[#2563EB] flex items-center justify-center">
+                  <MapPin className="w-5 h-5" />
+                </div>
+                <h2 className="text-lg font-extrabold text-slate-900">Thông tin người nhận</h2>
               </div>
-              <h2 className="text-lg font-extrabold text-slate-900">Thông tin người nhận</h2>
+              <Link to="/profile" className="text-xs font-bold text-[#2563EB] hover:underline">
+                Quản lý sổ địa chỉ
+              </Link>
             </div>
+
+            {savedAddresses.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-xs font-bold text-slate-500">Chọn nhanh địa chỉ đã lưu:</p>
+                <div className="flex flex-wrap gap-2">
+                  {savedAddresses.map((addr) => {
+                    const isSelected =
+                      form.shippingAddress === addr.addressLine &&
+                      form.shippingPhone === addr.phone;
+                    return (
+                      <button
+                        key={addr.id}
+                        type="button"
+                        onClick={() =>
+                          setForm((prev) => ({
+                            ...prev,
+                            shippingName: addr.recipientName,
+                            shippingPhone: addr.phone,
+                            shippingAddress: addr.addressLine,
+                          }))
+                        }
+                        className={`text-left px-3 py-2 rounded-xl border text-xs transition-all max-w-full ${
+                          isSelected
+                            ? 'bg-blue-50 border-[#2563EB] text-[#2563EB]'
+                            : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-blue-300'
+                        }`}
+                      >
+                        <p className="font-extrabold">
+                          {addr.label}
+                          {addr.isDefault ? ' • Mặc định' : ''}
+                        </p>
+                        <p className="text-[11px] opacity-80 truncate max-w-[230px]">
+                          {addr.addressLine}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>

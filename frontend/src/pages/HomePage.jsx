@@ -21,6 +21,8 @@ import axiosClient from '../api/axiosClient';
 import ProductCard from '../components/ProductCard';
 import ProductImage from '../components/ProductImage';
 import { HeroBentoSkeleton, ProductCardSkeleton } from '../components/Skeletons';
+import { useAuth } from '../context/AuthContext';
+import { getRecentlyViewed } from '../utils/recentlyViewed';
 import {
   ACCESSORY_CATEGORIES,
   BRANDS_LIST,
@@ -96,7 +98,9 @@ const TRUST_ITEMS = [
 ];
 
 export default function HomePage() {
+  const { user } = useAuth();
   const [slideIdx, setSlideIdx] = useState(0);
+  const [recentlyViewed, setRecentlyViewed] = useState([]);
   const [flashSale, setFlashSale] = useState([]);
   const [featuredPhones, setFeaturedPhones] = useState([]);
   const [featuredAccessories, setFeaturedAccessories] = useState([]);
@@ -104,6 +108,10 @@ export default function HomePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [countdown, setCountdown] = useState({ hours: 3, minutes: 45, seconds: 20 });
+
+  useEffect(() => {
+    setRecentlyViewed(getRecentlyViewed(user?.id || 'guest'));
+  }, [user?.id]);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -204,7 +212,7 @@ export default function HomePage() {
               <div className="absolute -top-24 -right-20 w-72 h-72 rounded-full bg-white/10 blur-3xl pointer-events-none" />
               <div className="absolute -bottom-24 -left-16 w-64 h-64 rounded-full bg-white/10 blur-3xl pointer-events-none" />
 
-              <div className="relative grid grid-cols-1 md:grid-cols-12 items-center gap-6 px-6 sm:px-10 py-9 sm:py-11">
+              <div className="relative grid grid-cols-1 md:grid-cols-12 items-center gap-6 px-12 sm:px-14 py-9 sm:py-11">
                 <div className="md:col-span-7 space-y-4 z-10">
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 backdrop-blur-md border border-white/25 text-[11px] font-extrabold tracking-wider uppercase">
                     <Sparkles className="w-3.5 h-3.5 text-amber-300" />
@@ -560,6 +568,27 @@ export default function HomePage() {
           )
         )}
       </section>
+
+      {/* RECENTLY VIEWED PRODUCTS */}
+      {recentlyViewed.length > 0 && (
+        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-5">
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900">
+                Sản phẩm bạn đã xem gần đây
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+                Tiếp tục cân nhắc những mẫu máy &amp; phụ kiện bạn vừa tham khảo
+              </p>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            {recentlyViewed.slice(0, 4).map((product) => (
+              <ProductCard key={`recent-${product.id}`} product={product} />
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* TRUST HIGHLIGHTS */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">

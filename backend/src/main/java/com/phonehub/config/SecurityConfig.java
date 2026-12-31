@@ -65,6 +65,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/warranty/lookup").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/branches/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/vouchers/active").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/trade-ins/catalog").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/trade-ins/estimate").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/products/*/price-alerts").permitAll()
                         .requestMatchers(HttpMethod.GET, "/uploads/**").permitAll()
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()

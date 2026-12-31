@@ -26,7 +26,8 @@ public class UploadController {
     private static final Map<String, Boolean> FOLDER_REQUIRES_ADMIN = Map.of(
             "products", true,
             "brands", true,
-            "reviews", false
+            "reviews", false,
+            "rma", false
     );
 
     private final ProductImageService productImageService;

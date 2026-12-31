@@ -32,7 +32,7 @@ const PAGE_TITLES = {
   '/admin': 'Tổng quan vận hành',
   '/admin/orders': 'Xử lý đơn hàng',
   '/admin/inventory': 'Quản lý tồn kho',
-  '/admin/operations': 'Giữ hàng 24h & Bảo hành IMEI',
+  '/admin/operations': 'Vận hành & Hậu mãi',
   '/admin/chat': 'Hỗ trợ khách hàng',
   '/admin/products': 'Danh mục sản phẩm',
   '/admin/brands': 'Quản lý thương hiệu',
@@ -190,7 +190,7 @@ export default function AdminLayout() {
     { to: '/admin', end: true, icon: LayoutDashboard, label: 'Tổng quan' },
     { to: '/admin/orders', end: false, icon: ShoppingBag, label: 'Đơn hàng', isOrders: true },
     { to: '/admin/inventory', end: false, icon: Boxes, label: 'Tồn kho' },
-    { to: '/admin/operations', end: false, icon: ShieldCheck, label: 'Giữ hàng & Bảo hành' },
+    { to: '/admin/operations', end: false, icon: ShieldCheck, label: 'Hậu mãi & Bảo hành' },
     { to: '/admin/chat', end: false, icon: MessageSquare, label: 'Chat khách hàng', isChat: true },
   ];
 

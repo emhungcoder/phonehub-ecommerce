@@ -20,6 +20,13 @@ public class DashboardStatsDto {
     private List<TopSellingProductDto> topSellingProducts;
     private List<DailyRevenuePointDto> revenueSeries7d;
     private List<DailyRevenuePointDto> revenueSeries30d;
+    private List<BrandRevenueDto> revenueByBrand;
+    private double cancelRatePercent;
+    private long cancelledOrdersCount;
+    private long pendingRefundCount;
+    private BigDecimal refundedTotalAmount;
+    private long pendingTradeInCount;
+    private long pendingRmaCount;
 
     public BigDecimal getTotalRevenue() { return totalRevenue; }
     public void setTotalRevenue(BigDecimal totalRevenue) { this.totalRevenue = totalRevenue; }
@@ -65,4 +72,25 @@ public class DashboardStatsDto {
 
     public List<DailyRevenuePointDto> getRevenueSeries30d() { return revenueSeries30d; }
     public void setRevenueSeries30d(List<DailyRevenuePointDto> revenueSeries30d) { this.revenueSeries30d = revenueSeries30d; }
+
+    public List<BrandRevenueDto> getRevenueByBrand() { return revenueByBrand; }
+    public void setRevenueByBrand(List<BrandRevenueDto> revenueByBrand) { this.revenueByBrand = revenueByBrand; }
+
+    public double getCancelRatePercent() { return cancelRatePercent; }
+    public void setCancelRatePercent(double cancelRatePercent) { this.cancelRatePercent = cancelRatePercent; }
+
+    public long getCancelledOrdersCount() { return cancelledOrdersCount; }
+    public void setCancelledOrdersCount(long cancelledOrdersCount) { this.cancelledOrdersCount = cancelledOrdersCount; }
+
+    public long getPendingRefundCount() { return pendingRefundCount; }
+    public void setPendingRefundCount(long pendingRefundCount) { this.pendingRefundCount = pendingRefundCount; }
+
+    public BigDecimal getRefundedTotalAmount() { return refundedTotalAmount; }
+    public void setRefundedTotalAmount(BigDecimal refundedTotalAmount) { this.refundedTotalAmount = refundedTotalAmount; }
+
+    public long getPendingTradeInCount() { return pendingTradeInCount; }
+    public void setPendingTradeInCount(long pendingTradeInCount) { this.pendingTradeInCount = pendingTradeInCount; }
+
+    public long getPendingRmaCount() { return pendingRmaCount; }
+    public void setPendingRmaCount(long pendingRmaCount) { this.pendingRmaCount = pendingRmaCount; }
 }

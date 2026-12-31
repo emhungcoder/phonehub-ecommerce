@@ -237,6 +237,22 @@ public class ChatService {
         return sendMessage(req);
     }
 
+    /**
+     * Gửi tin nhắn hệ thống tự động (Thu cũ đổi mới / Đổi trả RMA) tới khách hàng.
+     */
+    @Transactional
+    public ChatMessageDto sendSystemNotification(Long userId, String senderTitle, String content) {
+        if (userId == null || content == null || content.isBlank()) {
+            return null;
+        }
+        ChatSendRequest req = new ChatSendRequest();
+        req.setRoomId("user-" + userId);
+        req.setSenderRole("ADMIN");
+        req.setSenderName(senderTitle != null && !senderTitle.isBlank() ? senderTitle : "Thông báo · PhoneHub");
+        req.setContent(content);
+        return sendMessage(req);
+    }
+
     private String formatVnd(BigDecimal amount) {
         if (amount == null) return "0₫";
         NumberFormat nf = NumberFormat.getInstance(new Locale("vi", "VN"));

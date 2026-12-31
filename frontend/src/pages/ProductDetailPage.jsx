@@ -21,11 +21,15 @@ import {
   BadgePercent,
   Scale,
   MessageCircle,
+  Heart,
 } from 'lucide-react';
 import axiosClient from '../api/axiosClient';
+import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { useCompare } from '../context/CompareContext';
+import { useWishlist } from '../context/WishlistContext';
 import { useToast } from '../context/ToastContext';
+import { getRecentlyViewed, recordRecentlyViewed } from '../utils/recentlyViewed';
 import ProductCard from '../components/ProductCard';
 import ProductImage from '../components/ProductImage';
 import InstallmentCalculator from '../components/product/InstallmentCalculator';
@@ -39,12 +43,15 @@ import { CATEGORY_MAP, formatVND, getApiErrorMessage } from '../utils/format';
 export default function ProductDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { user } = useAuth();
   const { addToCart, addAccessories } = useCart();
   const { isInCompare, toggleCompare, activeCategory } = useCompare();
+  const { isWishlisted, toggleWishlist } = useWishlist();
   const toast = useToast();
 
   const [product, setProduct] = useState(null);
   const [related, setRelated] = useState([]);
+  const [recentlyViewed, setRecentlyViewed] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -69,6 +76,9 @@ export default function ProductDetailPage() {
         const p = detailRes.data;
         setProduct(p);
         setRelated(relatedRes.data || []);
+        const userKey = user?.id || 'guest';
+        const recentList = recordRecentlyViewed(p, userKey).filter((item) => item.id !== p.id);
+        setRecentlyViewed(recentList.slice(0, 4));
 
         const imgs = p.images?.length > 0 ? p.images : [p.thumbnail].filter(Boolean);
         setActiveImage(p.thumbnail || imgs[0] || '');
@@ -538,25 +548,51 @@ export default function ProductDetailPage() {
               </button>
             </div>
 
-            <button
-              type="button"
-              onClick={() =>
-                window.dispatchEvent(
-                  new CustomEvent('phonehub:open-chat-with-product', {
-                    detail: {
-                      product,
-                      color: selectedColor,
-                      storage: selectedStorage,
-                      price: displayPrice,
-                    },
-                  })
-                )
-              }
-              className="mt-3 w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-slate-50 hover:bg-blue-50 border border-slate-200 hover:border-blue-200 text-slate-700 hover:text-[#2563EB] text-xs font-bold transition-colors"
-            >
-              <MessageCircle className="w-4 h-4" />
-              Gửi thông tin sản phẩm này vào Chat để được tư vấn ngay
-            </button>
+            <div className="mt-3 flex flex-wrap gap-2.5">
+              <button
+                type="button"
+                onClick={() =>
+                  window.dispatchEvent(
+                    new CustomEvent('phonehub:open-chat-with-product', {
+                      detail: {
+                        product,
+                        color: selectedColor,
+                        storage: selectedStorage,
+                        price: displayPrice,
+                      },
+                    })
+                  )
+                }
+                className="flex-1 min-w-[200px] flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-slate-50 hover:bg-blue-50 border border-slate-200 hover:border-blue-200 text-slate-700 hover:text-[#2563EB] text-xs font-bold transition-colors"
+              >
+                <MessageCircle className="w-4 h-4" />
+                Chat tư vấn sản phẩm này
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    const res = await toggleWishlist(product.id);
+                    if (res.requiresLogin) {
+                      toast.info('Vui lòng đăng nhập để lưu sản phẩm yêu thích');
+                      return;
+                    }
+                    if (res.wishlisted) toast.success('Đã lưu vào danh sách Yêu thích');
+                    else toast.info('Đã bỏ khỏi danh sách Yêu thích');
+                  } catch {
+                    toast.error('Không thể cập nhật Yêu thích');
+                  }
+                }}
+                className={`inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl border text-xs font-bold transition-colors ${
+                  isWishlisted(product.id)
+                    ? 'bg-rose-50 border-rose-200 text-rose-600'
+                    : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-rose-200 hover:text-rose-500'
+                }`}
+              >
+                <Heart className={`w-4 h-4 ${isWishlisted(product.id) ? 'fill-current' : ''}`} />
+                {isWishlisted(product.id) ? 'Đã thích' : 'Yêu thích'}
+              </button>
+            </div>
 
             {/* Service perks */}
             <div className="mt-6 grid grid-cols-1 sm:grid-cols-3 gap-3 pt-5 border-t border-slate-100">
@@ -654,6 +690,20 @@ export default function ProductDetailPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
             {related.map((item) => (
               <ProductCard key={item.id} product={item} />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Recently Viewed Products */}
+      {recentlyViewed.length > 0 && (
+        <section>
+          <h2 className="text-xl font-extrabold text-slate-900 mb-5">
+            Sản phẩm bạn vừa xem
+          </h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            {recentlyViewed.map((item) => (
+              <ProductCard key={`recent-${item.id}`} product={item} />
             ))}
           </div>
         </section>

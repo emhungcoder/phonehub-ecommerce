@@ -28,7 +28,7 @@ export function ToastProvider({ children }) {
   return (
     <ToastContext.Provider value={value}>
       {children}
-      <div className="fixed top-20 right-4 z-50 flex flex-col gap-2.5 max-w-sm w-[calc(100vw-2rem)] pointer-events-none">
+      <div className="fixed top-20 right-3 sm:right-5 z-50 flex flex-col gap-2.5 w-[min(22rem,calc(100vw-1.5rem))] pointer-events-none">
         {toasts.map((toast) => (
           <div
             key={toast.id}

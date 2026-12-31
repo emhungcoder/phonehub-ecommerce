@@ -18,6 +18,7 @@ import {
   AlertTriangle,
   Loader2,
   RefreshCcw,
+  Download,
 } from 'lucide-react';
 import axiosClient from '../../api/axiosClient';
 import { useAuth } from '../../context/AuthContext';
@@ -93,6 +94,7 @@ export default function AdminOrdersPage() {
   const [refundTxCode, setRefundTxCode] = useState('');
   const [refundNote, setRefundNote] = useState('');
   const [refunding, setRefunding] = useState(false);
+  const [exportingCsv, setExportingCsv] = useState(false);
 
   const selectedOrderIdRef = useRef(null);
   useEffect(() => {
@@ -317,6 +319,29 @@ export default function AdminOrdersPage() {
     }
   };
 
+  const handleExportOrdersCsv = async () => {
+    setExportingCsv(true);
+    try {
+      const res = await axiosClient.get('/admin/dashboard/export-orders', {
+        params: { status: statusFilter || undefined },
+        responseType: 'blob',
+      });
+      const url = window.URL.createObjectURL(new Blob([res.data], { type: 'text/csv;charset=utf-8;' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `PhoneHub-Orders-${statusFilter || 'ALL'}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+      toast.success('Đã xuất báo cáo đơn hàng CSV');
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, 'Không thể xuất file CSV'));
+    } finally {
+      setExportingCsv(false);
+    }
+  };
+
   return (
     <div className="space-y-5">
       <div>
@@ -396,7 +421,7 @@ export default function AdminOrdersPage() {
               <option value="MINE">Đơn tôi đang xử lý</option>
             </select>
 
-            <div className="relative w-full sm:w-60">
+            <div className="relative w-full sm:w-56">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
@@ -406,6 +431,20 @@ export default function AdminOrdersPage() {
                 className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-slate-200 focus:border-slate-900 text-xs outline-none"
               />
             </div>
+
+            <button
+              type="button"
+              disabled={exportingCsv}
+              onClick={handleExportOrdersCsv}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold disabled:opacity-50 whitespace-nowrap"
+            >
+              {exportingCsv ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Download className="w-3.5 h-3.5" />
+              )}
+              Xuất CSV
+            </button>
           </div>
         </div>
 
@@ -654,7 +693,7 @@ export default function AdminOrdersPage() {
                                     : 'Vui lòng nhấn "Nhận xử lý" trước khi đổi trạng thái'
                                   : 'Chọn trạng thái mới'
                               }
-                              className={`px-2.5 py-1 rounded-md text-xs font-medium outline-none cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${st.badgeClass}`}
+                              className={`px-2.5 py-1 rounded-md text-xs font-medium outline-none cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed whitespace-nowrap min-w-[132px] ${st.badgeClass}`}
                             >
                               {(ALLOWED_NEXT_STATUSES[order.status] || [order.status]).map((s) => (
                                 <option key={s} value={s} className="bg-white text-slate-800">

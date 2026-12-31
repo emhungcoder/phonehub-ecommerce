@@ -8,11 +8,18 @@ import {
   Boxes,
   ShoppingBag,
   TrendingUp,
+  Download,
+  RefreshCcw,
+  Repeat2,
+  Wrench,
+  Loader2,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
   AreaChart,
   Area,
+  BarChart,
+  Bar,
   XAxis,
   YAxis,
   CartesianGrid,
@@ -20,6 +27,7 @@ import {
 } from 'recharts';
 import axiosClient from '../../api/axiosClient';
 import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
 import ProductImage from '../../components/ProductImage';
 import {
   CATEGORY_MAP,
@@ -31,11 +39,45 @@ import {
 
 export default function AdminDashboardPage() {
   const { isSuperAdmin } = useAuth();
+  const toast = useToast();
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [topTab, setTopTab] = useState('ALL');
   const [chartRange, setChartRange] = useState('7d');
+  const [exportFrom, setExportFrom] = useState('');
+  const [exportTo, setExportTo] = useState('');
+  const [exportStatus, setExportStatus] = useState('');
+  const [exporting, setExporting] = useState(false);
+
+  const handleExportCsv = async () => {
+    setExporting(true);
+    try {
+      const res = await axiosClient.get('/admin/dashboard/export-orders', {
+        params: {
+          from: exportFrom || undefined,
+          to: exportTo || undefined,
+          status: exportStatus || undefined,
+        },
+        responseType: 'blob',
+      });
+      const url = window.URL.createObjectURL(
+        new Blob([res.data], { type: 'text/csv;charset=utf-8;' })
+      );
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `PhoneHub-Orders-Report${exportFrom ? `-${exportFrom}` : ''}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+      toast.success('Đã xuất báo cáo đơn hàng CSV (mở trực tiếp bằng Excel)');
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, 'Xuất báo cáo CSV thất bại'));
+    } finally {
+      setExporting(false);
+    }
+  };
 
   useEffect(() => {
     let mounted = true;
@@ -290,6 +332,139 @@ export default function AdminDashboardPage() {
               />
             </AreaChart>
           </ResponsiveContainer>
+        </div>
+      </div>
+
+      {/* Brand Revenue + After-Sales & Refund Health + CSV Export */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        {/* Revenue by Brand BarChart */}
+        <div className="lg:col-span-7 bg-white rounded-xl border border-slate-200 p-5 space-y-4">
+          <div>
+            <h2 className="text-sm font-semibold text-slate-900">Doanh thu theo thương hiệu</h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Cơ cấu doanh thu các đơn không hủy theo từng hãng
+            </p>
+          </div>
+          {stats.revenueByBrand?.length > 0 ? (
+            <div className="h-56 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={stats.revenueByBrand} margin={{ top: 6, right: 10, left: 0, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+                  <XAxis dataKey="brand" tick={{ fontSize: 11, fill: '#64748B' }} axisLine={false} tickLine={false} />
+                  <YAxis
+                    tickFormatter={(v) => (v >= 1_000_000 ? `${Math.round(v / 1_000_000)}tr` : v)}
+                    tick={{ fontSize: 11, fill: '#64748B' }}
+                    axisLine={false}
+                    tickLine={false}
+                    width={46}
+                  />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: '#FFFFFF',
+                      borderColor: '#E2E8F0',
+                      borderRadius: '8px',
+                      fontSize: '12px',
+                    }}
+                    formatter={(val) => [formatVND(val), 'Doanh thu']}
+                  />
+                  <Bar dataKey="revenue" fill="#0F172A" radius={[4, 4, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          ) : (
+            <p className="text-xs text-slate-400 py-8 text-center">Chưa có dữ liệu doanh thu theo hãng.</p>
+          )}
+        </div>
+
+        {/* Cancel Rate / Refund / After-Sales Summary + Export */}
+        <div className="lg:col-span-5 space-y-5">
+          <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3.5">
+            <h2 className="text-sm font-semibold text-slate-900">Hủy đơn, Hoàn tiền &amp; Hậu mãi</h2>
+            <div className="grid grid-cols-2 gap-3 text-xs">
+              <div className="p-3 rounded-lg bg-slate-50 border border-slate-200/80">
+                <p className="text-slate-500">Tỉ lệ hủy đơn</p>
+                <p className="text-lg font-semibold text-slate-900 tabular-nums mt-0.5">
+                  {Number(stats.cancelRatePercent || 0).toFixed(1)}%
+                </p>
+                <p className="text-[11px] text-slate-400">{stats.cancelledOrdersCount || 0} đơn đã hủy</p>
+              </div>
+              <div className="p-3 rounded-lg bg-amber-50/70 border border-amber-200/80">
+                <p className="text-amber-800 flex items-center gap-1">
+                  <RefreshCcw className="w-3.5 h-3.5" /> Chờ hoàn tiền
+                </p>
+                <p className="text-lg font-semibold text-amber-900 tabular-nums mt-0.5">
+                  {stats.pendingRefundCount || 0} đơn
+                </p>
+                <p className="text-[11px] text-amber-700 truncate">
+                  Đã hoàn: {formatVND(stats.refundedTotalAmount || 0)}
+                </p>
+              </div>
+              <Link
+                to="/admin/operations"
+                className="p-3 rounded-lg bg-blue-50/60 border border-blue-200/70 hover:bg-blue-50 transition-colors"
+              >
+                <p className="text-blue-800 flex items-center gap-1">
+                  <Repeat2 className="w-3.5 h-3.5" /> Thu cũ chờ duyệt
+                </p>
+                <p className="text-lg font-semibold text-blue-900 tabular-nums mt-0.5">
+                  {stats.pendingTradeInCount || 0}
+                </p>
+              </Link>
+              <Link
+                to="/admin/operations"
+                className="p-3 rounded-lg bg-slate-50 border border-slate-200/80 hover:bg-slate-100 transition-colors"
+              >
+                <p className="text-slate-700 flex items-center gap-1">
+                  <Wrench className="w-3.5 h-3.5" /> RMA mới tiếp nhận
+                </p>
+                <p className="text-lg font-semibold text-slate-900 tabular-nums mt-0.5">
+                  {stats.pendingRmaCount || 0}
+                </p>
+              </Link>
+            </div>
+          </div>
+
+          <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3 text-xs">
+            <h2 className="text-sm font-semibold text-slate-900">Xuất báo cáo đơn hàng (Excel/CSV)</h2>
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                type="date"
+                value={exportFrom}
+                onChange={(e) => setExportFrom(e.target.value)}
+                aria-label="Từ ngày"
+                className="px-2.5 py-1.5 rounded-lg border border-slate-200 outline-none focus:border-slate-900"
+              />
+              <input
+                type="date"
+                value={exportTo}
+                onChange={(e) => setExportTo(e.target.value)}
+                aria-label="Đến ngày"
+                className="px-2.5 py-1.5 rounded-lg border border-slate-200 outline-none focus:border-slate-900"
+              />
+            </div>
+            <div className="flex gap-2">
+              <select
+                value={exportStatus}
+                onChange={(e) => setExportStatus(e.target.value)}
+                className="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white outline-none"
+              >
+                <option value="">Tất cả trạng thái</option>
+                <option value="PENDING">Chờ xác nhận</option>
+                <option value="SHIPPING">Đang giao</option>
+                <option value="COMPLETED">Hoàn thành</option>
+                <option value="CANCELLED">Đã hủy</option>
+              </select>
+              <button
+                type="button"
+                disabled={exporting}
+                onClick={handleExportCsv}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white font-semibold whitespace-nowrap"
+              >
+                {exporting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+                Tải CSV
+              </button>
+            </div>
+          </div>
         </div>
       </div>
 
